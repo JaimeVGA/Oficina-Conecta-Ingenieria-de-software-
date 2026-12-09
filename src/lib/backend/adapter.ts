@@ -152,8 +152,9 @@ export async function getCatalogos(actor: PerfilUsuario): Promise<{
   if (getBackendMode() === 'supabase') {
     const supabase = await createSupabaseServerClient();
     if (!supabase) return { sedes: [], departamentos: [], usuarios: [] };
+    const sedesClient = createSupabaseAdminClient() ?? supabase;
     const [sedesRes, deptosRes, usersRes] = await Promise.all([
-      supabase.from('sedes').select('*').order('id'),
+      sedesClient.from('sedes').select('*').order('id'),
       supabase.from('departamentos').select('*').order('nombre'),
       supabase.from('perfiles_usuario').select('*').eq('activo', true).order('nombre_completo'),
     ]);
@@ -262,7 +263,7 @@ export async function crearProyecto(
 
 export async function listTareas(actor: PerfilUsuario): Promise<TareaEnriquecida[]> {
   if (getBackendMode() === 'supabase') {
-    const supabase = await createSupabaseServerClient();
+    const supabase = createSupabaseAdminClient() ?? (await createSupabaseServerClient());
     if (!supabase) return [];
     const { data, error } = await supabase
       .from('tareas')
@@ -490,7 +491,8 @@ export async function resolverSolicitudAutorizacion(
 
 export async function listBitacora(actor: PerfilUsuario, tareaId?: string): Promise<BitacoraEnriquecida[]> {
   if (getBackendMode() === 'supabase') {
-    const supabase = await createSupabaseServerClient();
+    const supabase =
+      (tareaId ? createSupabaseAdminClient() : null) ?? (await createSupabaseServerClient());
     if (!supabase) return [];
     let query = supabase
       .from('bitacora_autorizaciones')
@@ -532,7 +534,7 @@ export function rechazarMutacionBitacora(operacion: 'PUT' | 'PATCH' | 'DELETE'):
 
 export async function listDocumentosTarea(actor: PerfilUsuario, tareaId: string): Promise<DocumentoConVersiones[] | null> {
   if (getBackendMode() === 'supabase') {
-    const supabase = await createSupabaseServerClient();
+    const supabase = createSupabaseAdminClient() ?? (await createSupabaseServerClient());
     if (!supabase) return null;
     const tarea = await getTareaById(actor, tareaId);
     if (!tarea) return null;
@@ -605,6 +607,16 @@ export async function registrarVersionDocumento(
     if (!supabase) return buildErrorResult('ERR-005', 'Cliente Supabase no disponible.', 500);
     const tarea = await getTareaById(actor, input.tarea_id);
     if (!tarea) return buildErrorResult('ERR-001', 'Sin acceso a la tarea.', 403);
+    const canUpload =
+      (actor.rol === 'GS' && tarea.sede_id === actor.sede_id) ||
+      (actor.rol === 'OP' && tarea.responsable_id === actor.id);
+    if (!canUpload) {
+      return buildErrorResult(
+        'ERR-001',
+        'Acceso denegado: no tiene permisos para cargar documentos en esta tarea.',
+        403
+      );
+    }
     const safeName = input.nombre_original.replace(/[^a-zA-Z0-9._-]/g, '_');
     const storagePath = `${tarea.sede_id}/${tarea.id}/${crypto.randomUUID()}_${safeName}`;
     const hash = crypto.createHash('sha256').update(input.fileBuffer).digest('hex');

@@ -241,11 +241,31 @@ async function main() {
     // -------------------------------------------------------------------------
     // CP-007: Control Documental + Aislamiento RBAC (PER-001..007)
     // -------------------------------------------------------------------------
-    // 1. OP2 no ve tarea de OP1
-    assert.equal(engine.getTareaById(opPue2, tareaId), null);
-    // 2. GS CDMX no puede operar en tarea de Puebla
+    // 1. OP2 y GS CDMX pueden observar la tarea de Puebla en modo solo lectura, pero NO modificarla
+    assert.notEqual(engine.getTareaById(opPue2, tareaId), null);
+    assert.notEqual(engine.getTareaById(gsCdmx, tareaId), null);
+    const opOtherAdv = await engine.actualizarAvanceTarea(opPue2, tareaId, 'EN_PROCESO', 50);
+    assert.equal(opOtherAdv.http_status, 403);
+    // 2. GS CDMX no puede operar, solicitar ni subir documentos en tarea de Puebla
     const crossSede = await engine.actualizarTareaGerencia(gsCdmx, tareaId, { titulo: 'Intento cruzado' });
     assert.equal(crossSede.http_status, 403);
+    const crossSol = await engine.crearSolicitudAutorizacion(gsCdmx, {
+      tarea_id: tareaId,
+      tipo: 'PRORROGA_FECHA',
+      motivo_solicitud: 'Intento cruzado',
+      idempotency_key: crypto.randomUUID(),
+      fecha_propuesta: '2026-11-30T18:00:00-06:00',
+    });
+    assert.equal(crossSol.http_status, 403);
+    const crossDoc = await engine.registrarVersionDocumento(gsCdmx, {
+      tarea_id: tareaId,
+      nombre_documento: 'Doc cruzado',
+      nombre_original: 'doc.txt',
+      mime_type: 'text/plain',
+      fileBuffer: Buffer.from('x'),
+      descripcion_cambio: 'Intento cruzado',
+    });
+    assert.equal(crossDoc.http_status, 403);
     // 3. GS Puebla no puede auto-aprobar su solicitud (ERR-003)
     const gsSol = await engine.crearSolicitudAutorizacion(gsPue, {
       tarea_id: tareaId,

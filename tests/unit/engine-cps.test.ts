@@ -247,4 +247,79 @@ describe('Motor Transaccional Oficina Conecta — CPs Críticos', () => {
     expect(vigentes).toHaveLength(1);
     expect(vigentes[0]!.etiqueta).toBe('v2');
   });
+
+  it('Visibilidad multisede: otras sucursales pueden observar tareas en solo lectura, pero reciben 403 al modificar', async () => {
+    const engine = createIsolatedEngine();
+    const gsCdmx = engine.authenticate('laura.gomez@oficinaconecta.mx', 'OficinaConecta2026!')!;
+    const opCdmx = engine.authenticate('miguel.torres@oficinaconecta.mx', 'OficinaConecta2026!')!;
+    const opPuebla = engine.authenticate('sofia.morales@oficinaconecta.mx', 'OficinaConecta2026!')!;
+
+    const tareasCdmx = engine.listTareas(gsCdmx);
+    const tareaPuebla = tareasCdmx.find((t) => t.sede_id === 'PUEBLA');
+    expect(tareaPuebla).toBeTruthy();
+
+    const pueblaId = tareaPuebla!.id;
+    expect(engine.getTareaById(gsCdmx, pueblaId)?.id).toBe(pueblaId);
+    expect(engine.getTareaById(opCdmx, pueblaId)?.id).toBe(pueblaId);
+    expect(engine.listTareas(opCdmx).some((t) => t.id === pueblaId)).toBe(true);
+
+    // Subir documento como responsable Puebla para comprobar lectura multisede y bloqueo de escritura
+    const docRes = await engine.registrarVersionDocumento(opPuebla, {
+      tarea_id: pueblaId,
+      nombre_documento: 'Bitacora Campo',
+      nombre_original: 'campo.txt',
+      mime_type: 'text/plain',
+      fileBuffer: Buffer.from('Contenido campo Puebla'),
+      descripcion_cambio: 'Carga inicial Puebla',
+    });
+    expect(docRes.ok).toBe(true);
+    expect(engine.listDocumentosTarea(gsCdmx, pueblaId)?.length).toBe(1);
+    expect(engine.listDocumentosTarea(opCdmx, pueblaId)?.length).toBe(1);
+
+    // Cualquier intento de modificación desde otra sede recibe 403 (ERR-001)
+    const gsEdit = await engine.actualizarTareaGerencia(gsCdmx, pueblaId, { titulo: 'Intento CDMX' });
+    expect(gsEdit.ok).toBe(false);
+    expect(gsEdit.http_status).toBe(403);
+    expect(gsEdit.error_code).toBe('ERR-001');
+
+    const opAdv = await engine.actualizarAvanceTarea(opCdmx, pueblaId, 'COMPLETADA', 100);
+    expect(opAdv.ok).toBe(false);
+    expect(opAdv.http_status).toBe(403);
+    expect(opAdv.error_code).toBe('ERR-001');
+
+    const gsSol = await engine.crearSolicitudAutorizacion(gsCdmx, {
+      tarea_id: pueblaId,
+      tipo: 'PRORROGA_FECHA',
+      motivo_solicitud: 'Intento desde otra sede',
+      idempotency_key: crypto.randomUUID(),
+      fecha_propuesta: new Date(Date.parse(tareaPuebla!.fecha_limite) + 86_400_000).toISOString(),
+    });
+    expect(gsSol.ok).toBe(false);
+    expect(gsSol.http_status).toBe(403);
+    expect(gsSol.error_code).toBe('ERR-001');
+
+    const gsUpload = await engine.registrarVersionDocumento(gsCdmx, {
+      tarea_id: pueblaId,
+      nombre_documento: 'Bitacora Campo',
+      nombre_original: 'inyeccion.txt',
+      mime_type: 'text/plain',
+      fileBuffer: Buffer.from('Bloqueado'),
+      descripcion_cambio: 'Intento desde CDMX',
+    });
+    expect(gsUpload.ok).toBe(false);
+    expect(gsUpload.http_status).toBe(403);
+    expect(gsUpload.error_code).toBe('ERR-001');
+
+    const opUpload = await engine.registrarVersionDocumento(opCdmx, {
+      tarea_id: pueblaId,
+      nombre_documento: 'Bitacora Campo',
+      nombre_original: 'inyeccion_op.txt',
+      mime_type: 'text/plain',
+      fileBuffer: Buffer.from('Bloqueado OP'),
+      descripcion_cambio: 'Intento OP CDMX',
+    });
+    expect(opUpload.ok).toBe(false);
+    expect(opUpload.http_status).toBe(403);
+    expect(opUpload.error_code).toBe('ERR-001');
+  });
 });
