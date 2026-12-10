@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { LocalTransactionalEngine } from '../src/lib/backend/localEngine';
 import { generateIcsCalendar } from '../src/lib/ics/generator';
 import { INACTIVITY_EXPIRE_MS, INACTIVITY_WARN_MS } from '../src/hooks/useInactivityTimer';
@@ -45,7 +46,8 @@ async function main() {
     assert.equal(tareaV0.sequence_ics, 0);
 
     const icsV0 = generateIcsCalendar([tareaV0]);
-    const cp006Dir = path.join(process.cwd(), 'docs', 'evidencias', 'cp006');
+    const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+    const cp006Dir = path.resolve(scriptDir, '..', '..', 'documentacion', 'evidencias', 'cp006');
     fs.mkdirSync(cp006Dir, { recursive: true });
     fs.writeFileSync(path.join(cp006Dir, 'tarea_v0.ics'), icsV0, 'utf8');
     assert(icsV0.includes(`UID:tarea-${tareaId}@oficinaconecta.mx`));

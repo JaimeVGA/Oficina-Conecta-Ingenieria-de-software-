@@ -1,6 +1,6 @@
 # Glosario de Dominio — Oficina Conecta (Grupo 502-A, Equipo I)
 
-> Fuente de verdad canónica: [502_A_1.pdf](file:///C:/Users/corte/Documents/Oficina-Conecta-Ingenieria-de-software-/502_A_1.pdf) (Línea Base v1.0, acuerdo `FUE-011`).  
+> Fuente de verdad canónica: [502_A_1.pdf](502_A_1.pdf) (Línea Base v1.0, acuerdo `FUE-011`).  
 > Este glosario define el vocabulario estricto del dominio de negocio. Está desprovisto de detalles de implementación de bajo nivel y rige la nomenclatura de modelos, interfaces y pruebas.
 
 ---

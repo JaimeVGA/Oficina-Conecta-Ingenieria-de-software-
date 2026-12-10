@@ -1,7 +1,7 @@
 # Plan Técnico de Implementación — Oficina Conecta (Grupo 502-A, Equipo I)
 
 > **Estado:** Modo Planificación (no se ha escrito código en el repositorio).  
-> **Fuente única de verdad:** [502_A_1.pdf](file:///C:/Users/corte/Documents/Oficina-Conecta-Ingenieria-de-software-/502_A_1.pdf) (Línea Base v1.0 aprobada el `2026-11-03`, acuerdo `FUE-011`).  
+> **Fuente única de verdad:** [502_A_1.pdf](502_A_1.pdf) (Línea Base v1.0 aprobada el `2026-11-03`, acuerdo `FUE-011`).  
 > **Decisiones técnicas aprobadas:** `DEC-001` a `DEC-006` (Next.js 14+ App Router, TypeScript estricto, Tailwind CSS, Lucide Icons, Supabase PostgreSQL 15 `us-east-1` Free Tier, Supabase Auth + monitor cliente 13m/15m, Supabase Storage privado `documentos-tareas`, PL/pgSQL RPC + RLS, simulador `correos_simulados`).
 
 ---

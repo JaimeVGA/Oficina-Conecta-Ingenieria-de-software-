@@ -334,16 +334,16 @@ La Tabla~\ref{tab:endpoints} y la Tabla~\ref{tab:errores} sintetizan los 18 endp
   \item \textbf{Proyecto Supabase} (opcional): si \code{NEXT\_PUBLIC\_SUPABASE\_URL} y \code{NEXT\_PUBLIC\_SUPABASE\_ANON\_KEY} se dejan vacías, la aplicación activa automáticamente el \textbf{Motor Local Transaccional ACID} con datos piloto presembrados.
 \end{itemize}
 
-Pasos de puesta en marcha:
+Pasos de puesta en marcha (todo el código reside en \code{desarrollo/}):
 \begin{verbatim}
 git clone https://github.com/JaimeVGA/Oficina-Conecta-Ingenieria-de-software-.git
-cd Oficina-Conecta-Ingenieria-de-software-
+cd Oficina-Conecta-Ingenieria-de-software-/desarrollo
 npm install
 cp .env.example .env.local
 npm run dev
 \end{verbatim}
 
-Si se utiliza Supabase en la nube, ejecutar secuencialmente en el SQL Editor las 4 migraciones (\code{0001} a \code{0004}) de \code{supabase/migrations/} y luego ejecutar:
+Si se utiliza Supabase en la nube, ejecutar secuencialmente en el SQL Editor las 4 migraciones (\code{0001} a \code{0004}) de \code{desarrollo/supabase/migrations/} y luego ejecutar desde \code{desarrollo/}:
 \begin{verbatim}
 node --env-file=.env.local --import tsx scripts/seed-users.ts
 \end{verbatim}
@@ -399,6 +399,7 @@ node --env-file=.env.local --import tsx scripts/seed-users.ts
 
 \subsection{Despliegue en Producción (Vercel + Supabase)}
 \begin{enumerate}
+  \item Configurar \textbf{Root Directory = \code{desarrollo}} en Vercel (\emph{Settings $\rightarrow$ General $\rightarrow$ Root Directory}).
   \item Definir \code{NEXT\_PUBLIC\_SUPABASE\_URL}, \code{NEXT\_PUBLIC\_SUPABASE\_ANON\_KEY} y \code{SUPABASE\_SERVICE\_ROLE\_KEY} en Vercel (\emph{Settings $\rightarrow$ Environment Variables}).
   \item Registrar la URL de producción en Supabase (\emph{Authentication $\rightarrow$ URL Configuration}).
   \item Desactivar registro libre en Supabase Auth y establecer \code{permitir\_fallo\_bitacora\_cp002 = FALSE} en \code{public.configuracion\_pruebas} antes de operación productiva.
@@ -411,27 +412,18 @@ node --env-file=.env.local --import tsx scripts/seed-users.ts
 \section{Estructura de Carpetas y Referencia Exhaustiva Archivo por Archivo}
 \sectrule
 
-A continuación se presenta la jerarquía completa del repositorio seguida de la documentación técnica dedicada archivo por archivo, detallando para cada uno sus funciones, componentes, métodos, triggers, RPCs, constantes, tipos, estados y variables internas.
+El repositorio se organiza en dos directorios principales en la raíz: \code{documentacion/} (especificación SRS, manual técnico, glosario, ADRs y evidencias) y \code{desarrollo/} (aplicación Next.js, endpoints REST, migraciones SQL, scripts y pruebas). A continuación se presenta la jerarquía completa seguida de la referencia técnica archivo por archivo (las rutas de código en las subsecciones \code{4.1} a \code{4.7} se expresan relativas a \code{desarrollo/}).
 
 \begin{verbatim}
 Oficina-Conecta-Ingenieria-de-software-/
-|-- .env.example
 |-- .gitignore
-|-- 502_A_1.pdf
-|-- GLOSSARY.md
 |-- README.md
-|-- next.config.mjs
-|-- package.json
-|-- postcss.config.mjs
-|-- tailwind.config.ts
-|-- tsconfig.json
-|-- vitest.config.ts
-|-- public/
-|   +-- sw.js
-|-- docs/
+|-- documentacion/
+|   |-- 502_A_1.pdf
 |   |-- DOCUMENTACION_PROYECTO.pdf
 |   |-- DOCUMENTACION_PROYECTO.tex
 |   |-- EVIDENCIA_CASOS_PRUEBA.md
+|   |-- GLOSSARY.md
 |   |-- PLAN_IMPLEMENTACION.md
 |   |-- REPORTE_METRICAS_CALIDAD_CLIENTE.txt
 |   |-- adr/
@@ -441,74 +433,69 @@ Oficina-Conecta-Ingenieria-de-software-/
 |       |-- INSTRUCCIONES_CP006.md
 |       |-- tarea_v0.ics
 |       +-- tarea_v1.ics
-|-- scripts/
-|   |-- seed-users.ts
-|   +-- verify-all-cp.ts
-|-- supabase/migrations/
-|   |-- 0001_schema_y_restricciones.sql
-|   |-- 0002_rls_y_storage.sql
-|   |-- 0003_funciones_rpc.sql
-|   +-- 0004_seed_piloto.sql
-|-- tests/unit/
-|   |-- dates-mexico-city.test.ts
-|   |-- engine-cps.test.ts
-|   |-- ics-generator.test.ts
-|   |-- offline-resilience.test.ts
-|   +-- security-hardening.test.ts
-+-- src/
-    |-- app/
-    |   |-- error.tsx
-    |   |-- global-error.tsx
-    |   |-- globals.css
-    |   |-- layout.tsx
-    |   |-- login/page.tsx
-    |   |-- (dashboard)/
-    |   |   |-- error.tsx
-    |   |   |-- layout.tsx
-    |   |   |-- page.tsx
-    |   |   |-- autorizaciones/page.tsx
-    |   |   |-- bitacora/page.tsx
-    |   |   |-- notificaciones/page.tsx
-    |   |   |-- preferencias/page.tsx
-    |   |   |-- proyectos/page.tsx
-    |   |   +-- tareas/{page.tsx, [id]/page.tsx}
-    |   +-- api/
-    |       |-- auth/{login,logout,me}/route.ts
-    |       |-- bitacora/route.ts
-    |       |-- calendario/export/route.ts
-    |       |-- dashboard/metricas/route.ts
-    |       |-- documentos/versiones/[versionId]/{descarga,vigente}/route.ts
-    |       |-- health/route.ts
-    |       |-- notificaciones/{route.ts, simular-tiempo/route.ts}
-    |       |-- proyectos/route.ts
-    |       |-- solicitudes/{route.ts, [id]/resolver/route.ts}
-    |       +-- tareas/{route.ts, [id]/route.ts, [id]/documentos/route.ts,
-    |           [id]/documentos/verificar-hash/route.ts}
-    |-- components/
-    |   |-- autorizaciones/{AutorizacionesClient,ResolverSolicitudModal,
-    |   |   SolicitudEstadoBadge,SolicitudFormModal}.tsx
-    |   |-- bitacora/BitacoraClient.tsx
-    |   |-- documentos/{DocumentosTareaPanel,SubirVersionModal}.tsx
-    |   |-- layout/{AppShell,RoleBadge}.tsx
-    |   |-- notificaciones/{BandejaSimuladaTable,NotificacionesClient}.tsx
-    |   |-- preferences/{PreferencesProvider,PreferenciasClient,UserAvatar}.tsx
-    |   |-- proyectos/ProyectosClient.tsx
-    |   |-- session/SessionInactivityGuard.tsx
-    |   +-- tareas/{AvanceOperativoForm,CrearTareaModal,
-    |       EditarTareaGerenciaModal,ExportIcsButton,
-    |       TareaDetalleClient,TareasListClient}.tsx
-    |-- hooks/
-    |   |-- useIdempotentDraft.ts
-    |   +-- useInactivityTimer.ts
-    +-- lib/
-        |-- backend/{adapter,http,localEngine}.ts
-        |-- crypto/sha256.ts
-        |-- dates/mexicoCity.ts
-        |-- errors/mapRpcError.ts
-        |-- ics/generator.ts
-        |-- offline/client.ts
-        |-- security/{rateLimit,validation}.ts
-        +-- supabase/{client,server,types}.ts
++-- desarrollo/
+    |-- .env.example
+    |-- next.config.mjs
+    |-- package.json
+    |-- package-lock.json
+    |-- postcss.config.mjs
+    |-- tailwind.config.ts
+    |-- tsconfig.json
+    |-- vitest.config.ts
+    |-- public/
+    |   +-- sw.js
+    |-- scripts/
+    |   |-- seed-users.ts
+    |   +-- verify-all-cp.ts
+    |-- supabase/migrations/
+    |   |-- 0001_schema_y_restricciones.sql
+    |   |-- 0002_rls_y_storage.sql
+    |   |-- 0003_funciones_rpc.sql
+    |   +-- 0004_seed_piloto.sql
+    |-- tests/unit/
+    |   |-- dates-mexico-city.test.ts
+    |   |-- engine-cps.test.ts
+    |   |-- ics-generator.test.ts
+    |   |-- offline-resilience.test.ts
+    |   +-- security-hardening.test.ts
+    +-- src/
+        |-- app/
+        |   |-- error.tsx, global-error.tsx, globals.css, layout.tsx
+        |   |-- login/page.tsx
+        |   |-- (dashboard)/
+        |   |   |-- error.tsx, layout.tsx, page.tsx
+        |   |   |-- autorizaciones/page.tsx, bitacora/page.tsx
+        |   |   |-- notificaciones/page.tsx, preferencias/page.tsx
+        |   |   |-- proyectos/page.tsx, tareas/{page.tsx, [id]/page.tsx}
+        |   +-- api/
+        |       |-- auth/{login,logout,me}/route.ts, health/route.ts
+        |       |-- bitacora/route.ts, calendario/export/route.ts
+        |       |-- dashboard/metricas/route.ts, proyectos/route.ts
+        |       |-- documentos/versiones/[versionId]/{descarga,vigente}/route.ts
+        |       |-- notificaciones/{route.ts, simular-tiempo/route.ts}
+        |       |-- solicitudes/{route.ts, [id]/resolver/route.ts}
+        |       +-- tareas/{route.ts, [id]/route.ts, [id]/documentos/route.ts,
+        |           [id]/documentos/verificar-hash/route.ts}
+        |-- components/
+        |   |-- autorizaciones/{AutorizacionesClient,ResolverSolicitudModal,
+        |   |   SolicitudEstadoBadge,SolicitudFormModal}.tsx
+        |   |-- bitacora/BitacoraClient.tsx
+        |   |-- documentos/{DocumentosTareaPanel,SubirVersionModal}.tsx
+        |   |-- layout/{AppShell,RoleBadge}.tsx
+        |   |-- notificaciones/{BandejaSimuladaTable,NotificacionesClient}.tsx
+        |   |-- preferences/{PreferencesProvider,PreferenciasClient,UserAvatar}.tsx
+        |   |-- proyectos/ProyectosClient.tsx
+        |   |-- session/SessionInactivityGuard.tsx
+        |   +-- tareas/{AvanceOperativoForm,CrearTareaModal,
+        |       EditarTareaGerenciaModal,ExportIcsButton,
+        |       TareaDetalleClient,TareasListClient}.tsx
+        |-- hooks/{useIdempotentDraft,useInactivityTimer}.ts
+        +-- lib/
+            |-- backend/{adapter,http,localEngine}.ts
+            |-- crypto/sha256.ts, dates/mexicoCity.ts
+            |-- errors/mapRpcError.ts, ics/generator.ts
+            |-- offline/client.ts, security/{rateLimit,validation}.ts
+            +-- supabase/{client,server,types}.ts
 \end{verbatim}
 
 % ============================================================================
@@ -1341,26 +1328,26 @@ Oficina-Conecta-Ingenieria-de-software-/
 % ============================================================================
 % 4.8 DOCUMENTACION, ESPECIFICACION Y EVIDENCIAS DEL REPOSITORIO
 % ============================================================================
-\subsection{Documentación, Especificación y Evidencias del Repositorio (11 archivos)}
+\subsection{Documentación, Especificación y Evidencias (\code{documentacion/} y raíz, 11 archivos)}
 
-\fileheader{502\_A\_1.pdf}{Documento contractual SRS IEEE 830 (Línea Base v1.0, acuerdo \code{FUE-011}) del Grupo 502-A, Equipo I. Define requisitos funcionales (\code{RF-001}..\code{RF-006}), permisos (\code{PER-001}..\code{PER-008}), reglas de negocio (\code{RN-001}..\code{RN-006}), restricciones (\code{RES-001}..\code{RES-003}) y casos de prueba.}
+\fileheader{documentacion/502\_A\_1.pdf}{Documento contractual SRS IEEE 830 (Línea Base v1.0, acuerdo \code{FUE-011}) del Grupo 502-A, Equipo I. Define requisitos funcionales (\code{RF-001}..\code{RF-006}), permisos (\code{PER-001}..\code{PER-008}), reglas de negocio (\code{RN-001}..\code{RN-006}), restricciones (\code{RES-001}..\code{RES-003}) y casos de prueba.}
 
-\fileheader{README.md}{Portada técnica del repositorio en GitHub organizada en 4 apartados: Descripción General (con tabla de los 12 módulos), Arquitectura y Flujo Principal (diagrama Mermaid y endpoints), Instalación y Uso (migraciones, comandos, cuentas piloto y Vercel) y Estructura de Carpetas.}
+\fileheader{README.md}{Portada técnica en la raíz del repositorio organizada en 4 apartados: Descripción General (con tabla de los 12 módulos), Arquitectura y Flujo Principal (diagrama Mermaid y endpoints), Instalación y Uso (dentro de \code{desarrollo/}, migraciones, cuentas piloto y configuración \code{Root Directory} en Vercel) y Estructura de Carpetas.}
 
-\fileheader{GLOSSARY.md}{Glosario canónico de vocabulario del dominio (Sede, Departamento, \code{OP}, \code{GS}, \code{DN}, Proyecto, Tarea, Solicitud de Autorización, Dictamen, Invalidación por Desactualización, Bitácora, Idempotencia, Documento de Tarea, Versión Vigente, Hash SHA-256, Borrador Local y Correo Simulado), alineado con el aislamiento horizontal estricto por sede.}
+\fileheader{documentacion/GLOSSARY.md}{Glosario canónico de vocabulario del dominio (Sede, Departamento, \code{OP}, \code{GS}, \code{DN}, Proyecto, Tarea, Solicitud de Autorización, Dictamen, Invalidación por Desactualización, Bitácora, Idempotencia, Documento de Tarea, Versión Vigente, Hash SHA-256, Borrador Local y Correo Simulado), alineado con el aislamiento horizontal estricto por sede.}
 
-\fileheader{docs/PLAN\_IMPLEMENTACION.md}{Plan técnico de arquitectura y contratos DDL/RPC que documenta las 13 resoluciones de ambigüedades (\code{AMB-01} a \code{AMB-13}), las decisiones \code{DEC-001} a \code{DEC-006} y el mapeo de requisitos.}
+\fileheader{documentacion/PLAN\_IMPLEMENTACION.md}{Plan técnico de arquitectura y contratos DDL/RPC que documenta las 13 resoluciones de ambigüedades (\code{AMB-01} a \code{AMB-13}), las decisiones \code{DEC-001} a \code{DEC-006} y el mapeo de requisitos.}
 
-\fileheader{docs/EVIDENCIA\_CASOS\_PRUEBA.md}{Matriz consolidada de ejecución de pruebas automatizadas (\code{typecheck}, \code{test}, \code{verify:cp}, \code{build}) y evidencia trazable para el recorrido E2E y \code{CP-001} a \code{CP-007}.}
+\fileheader{documentacion/EVIDENCIA\_CASOS\_PRUEBA.md}{Matriz consolidada de ejecución de pruebas automatizadas (\code{typecheck}, \code{test}, \code{verify:cp}, \code{build}) y evidencia trazable para el recorrido E2E y \code{CP-001} a \code{CP-007}.}
 
-\fileheader{docs/REPORTE\_METRICAS\_CALIDAD\_CLIENTE.txt}{Reporte ejecutivo en lenguaje no técnico dirigido a Dirección Nacional de Operaciones explicando la aplicación y metas de las cinco métricas de calidad del proyecto (\emph{QA Metrics}, \emph{Defect Metrics}, \emph{Security Responses}, \emph{Pull Request} y \emph{Agile Metrics}).}
+\fileheader{documentacion/REPORTE\_METRICAS\_CALIDAD\_CLIENTE.txt}{Reporte ejecutivo en lenguaje no técnico dirigido a Dirección Nacional de Operaciones explicando la aplicación y metas de las cinco métricas de calidad del proyecto (\emph{QA Metrics}, \emph{Defect Metrics}, \emph{Security Responses}, \emph{Pull Request} y \emph{Agile Metrics}).}
 
-\fileheader{docs/adr/0001-concurrencia-atomicidad-bitacora.md}{Architecture Decision Record (ADR-0001) que justifica el uso de procedimientos PL/pgSQL con bloqueo pesimista \code{SELECT ... FOR UPDATE} en orden fijo (\code{tareas} $\rightarrow$ \code{solicitudes} $\rightarrow$ \code{proyectos}), doble validación de vigencia, idempotencia de dictamen y doble defensa \emph{append-only} (\code{REVOKE} + trigger \code{42501}).}
+\fileheader{documentacion/adr/0001-concurrencia-atomicidad-bitacora.md}{Architecture Decision Record (ADR-0001) que justifica el uso de procedimientos PL/pgSQL con bloqueo pesimista \code{SELECT ... FOR UPDATE} en orden fijo (\code{tareas} $\rightarrow$ \code{solicitudes} $\rightarrow$ \code{proyectos}), doble validación de vigencia, idempotencia de dictamen y doble defensa \emph{append-only} (\code{REVOKE} + trigger \code{42501}).}
 
-\fileheader{docs/adr/0002-control-documental-vigencia-gerencia.md}{Architecture Decision Record (ADR-0002) que documenta el modelo documental en 2 niveles (\code{documentos\_tarea} y \code{documento\_versiones}), el índice parcial único \code{uq\_documento\_unica\_version\_vigente}, el cálculo de hash \code{SHA-256} no bloqueante y la exclusividad de \code{GS} para designar versiones oficiales.}
+\fileheader{documentacion/adr/0002-control-documental-vigencia-gerencia.md}{Architecture Decision Record (ADR-0002) que documenta el modelo documental en 2 niveles (\code{documentos\_tarea} y \code{documento\_versiones}), el índice parcial único \code{uq\_documento\_unica\_version\_vigente}, el cálculo de hash \code{SHA-256} no bloqueante y la exclusividad de \code{GS} para designar versiones oficiales.}
 
-\fileheader{docs/evidencias/cp006/INSTRUCCIONES\_CP006.md, tarea\_v0.ics y tarea\_v1.ics}{Paquete de evidencias del caso \code{CP-006}: guía paso a paso para importación en Google Calendar y Mozilla Thunderbird (programada en Fase 2 conforme a \code{FUE-011}) y los dos archivos iCalendar generados por \code{scripts/verify-all-cp.ts} que comparten el mismo \code{UID} e incrementan \code{SEQUENCE:0} a \code{SEQUENCE:1}.}
+\fileheader{documentacion/evidencias/cp006/INSTRUCCIONES\_CP006.md, tarea\_v0.ics y tarea\_v1.ics}{Paquete de evidencias del caso \code{CP-006}: guía paso a paso para importación en Google Calendar y Mozilla Thunderbird (programada en Fase 2 conforme a \code{FUE-011}) y los dos archivos iCalendar generados por \code{desarrollo/scripts/verify-all-cp.ts} que comparten el mismo \code{UID} e incrementan \code{SEQUENCE:0} a \code{SEQUENCE:1}.}
 
-\fileheader{docs/DOCUMENTACION\_PROYECTO.tex y docs/DOCUMENTACION\_PROYECTO.pdf}{Código fuente LaTeX y documento PDF compilado correspondientes a este manual técnico integral y referencia exhaustiva archivo por archivo de todo el repositorio Oficina Conecta.}
+\fileheader{documentacion/DOCUMENTACION\_PROYECTO.tex y documentacion/DOCUMENTACION\_PROYECTO.pdf}{Código fuente LaTeX y documento PDF compilado correspondientes a este manual técnico integral y referencia exhaustiva archivo por archivo de todo el repositorio Oficina Conecta.}
 
 \end{document}

@@ -6,10 +6,11 @@
 ![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL_15-3ECF8E?logo=supabase&logoColor=white)
 ![Vercel](https://img.shields.io/badge/Vercel-Production-000000?logo=vercel)
 
-Plataforma web centralizada para la gestión operativa, control documental, autorizaciones atómicas, resiliencia sin conexión y seguimiento de fechas límite en **3 sedes piloto**, desarrollada por el **Grupo 502-A, Equipo I** con base en [`502_A_1.pdf`](502_A_1.pdf) (Línea Base v1.0, acuerdo `FUE-011`).
+Plataforma web centralizada para la gestión operativa, control documental, autorizaciones atómicas, resiliencia sin conexión y seguimiento de fechas límite en **3 sedes piloto**, desarrollada por el **Grupo 502-A, Equipo I** con base en [`documentacion/502_A_1.pdf`](documentacion/502_A_1.pdf) (Línea Base v1.0, acuerdo `FUE-011`).
 
 - 🌐 **Aplicación en Producción:** [oficina-conecta-ingenieria-de-softw.vercel.app](https://oficina-conecta-ingenieria-de-softw.vercel.app)
-- 📄 **Documentación Técnica Completa (PDF / LaTeX — Referencia Archivo por Archivo):** [`docs/DOCUMENTACION_PROYECTO.pdf`](docs/DOCUMENTACION_PROYECTO.pdf) · [`docs/DOCUMENTACION_PROYECTO.tex`](docs/DOCUMENTACION_PROYECTO.tex)
+- 📄 **Documentación Técnica Completa (PDF / LaTeX — Referencia Archivo por Archivo):** [`documentacion/DOCUMENTACION_PROYECTO.pdf`](documentacion/DOCUMENTACION_PROYECTO.pdf) · [`documentacion/DOCUMENTACION_PROYECTO.tex`](documentacion/DOCUMENTACION_PROYECTO.tex)
+- 📁 **Organización del Repositorio:** [`documentacion/`](documentacion/) (SRS, manual técnico, glosario, ADRs y evidencias) · [`desarrollo/`](desarrollo/) (aplicación Next.js, API, migraciones SQL y pruebas).
 
 ---
 
@@ -41,7 +42,7 @@ Plataforma web centralizada para la gestión operativa, control documental, auto
 - **Dirección Nacional (`DN`):** Único rol con consulta transversal de métricas, proyectos, tareas y bitácora de las 3 sedes; resuelve prórrogas `> 5 días`, ampliaciones de fin de proyecto, cambios de alcance y solicitudes emitidas por gerentes. No edita tareas locales ni designa versiones oficiales. Ningún rol puede auto-aprobar su propia solicitud (`ERR-003`).
 
 ### 1.3 Módulos del Sistema y Referencia Archivo por Archivo
-La documentación técnica completa en [`docs/DOCUMENTACION_PROYECTO.pdf`](docs/DOCUMENTACION_PROYECTO.pdf) abarca tanto la arquitectura por módulos (12 módulos) como una **sección dedicada por cada archivo del repositorio** (más de 95 archivos), explicando todas sus funciones, componentes, handlers HTTP, RPCs PL/pgSQL, variables de estado, constantes, tipos y columnas SQL:
+La documentación técnica completa en [`documentacion/DOCUMENTACION_PROYECTO.pdf`](documentacion/DOCUMENTACION_PROYECTO.pdf) abarca tanto la arquitectura por módulos (12 módulos) como una **sección dedicada por cada archivo del repositorio** (más de 95 archivos), explicando todas sus funciones, componentes, handlers HTTP, RPCs PL/pgSQL, variables de estado, constantes, tipos y columnas SQL:
 
 | # | Módulo | Rutas / Archivos Clave | Resumen Funcional |
 | :--- | :--- | :--- | :--- |
@@ -88,7 +89,7 @@ flowchart LR
 ### 2.3 Integridad Transaccional, Resiliencia Offline y Seguridad
 - **Concurrencia y Bitácora Inmutable (`ADR-0001`):** `resolver_solicitud_autorizacion` aplica orden fijo de bloqueo (`tareas` → `solicitudes_autorizacion` → `proyectos`). Las colisiones concurrentes devuelven `HTTP 409 / ERR-004` detallando quién resolvió y cuándo; si cambia `fecha_limite` antes de resolver, la solicitud pasa a `INVALIDADA_POR_DESACTUALIZACION` conservando ambos motivos. La tabla `bitacora_autorizaciones` revoca `UPDATE`/`DELETE`/`TRUNCATE` y posee trigger `SQLSTATE 42501` (`HTTP 403`).
 - **Modo Offline Resiliente:** `public/sw.js` cachea activos `/_next/static/*` (`oc-static-v1`) y las vistas HTML visitadas (`oc-pages-v1`) excluyendo siempre `/api/*` y peticiones RSC (`RSC: 1` / `?_rsc`). Al perder conexión, `SessionInactivityGuard` bloquea navegación destructiva, preserva borradores en `sessionStorage` sin auto-envío al reconectar, permite verificar red contra `HEAD /api/health` y purga tanto `sessionStorage` como `oc-pages-v1` al cerrar sesión o expirar tras 15 minutos sin actividad.
-- **Seguridad Web:** Cabeceras en [`next.config.mjs`](next.config.mjs) (`CSP` con `worker-src 'self'`, `X-Frame-Options: DENY`, `HSTS`, `nosniff`, `no-store` en `/api/*` y `/sw.js`), defensa CSRF (`Origin` / `Sec-Fetch-Site`), rate limiting por cuenta sin IP (`HTTP 429`), validación de UUIDs y bloqueo de archivos peligrosos (`.html`, `.svg`, `.js`, `.exe`, máx. `50 MB`).
+- **Seguridad Web:** Cabeceras en [`desarrollo/next.config.mjs`](desarrollo/next.config.mjs) (`CSP` con `worker-src 'self'`, `X-Frame-Options: DENY`, `HSTS`, `nosniff`, `no-store` en `/api/*` y `/sw.js`), defensa CSRF (`Origin` / `Sec-Fetch-Site`), rate limiting por cuenta sin IP (`HTTP 429`), validación de UUIDs y bloqueo de archivos peligrosos (`.html`, `.svg`, `.js`, `.exe`, máx. `50 MB`).
 
 ### 2.4 Catálogo de Endpoints REST (`src/app/api/`)
 | Endpoint | Métodos | Función Principal |
@@ -114,30 +115,30 @@ flowchart LR
 - *(Opcional)* Proyecto en [Supabase](https://supabase.com). Si las variables de Supabase se dejan vacías, el sistema arranca automáticamente con el **Motor Local Transaccional ACID**.
 
 ### 3.2 Instalación Local Paso a Paso
-1. **Clonar el repositorio e instalar dependencias:**
+1. **Clonar el repositorio e instalar dependencias (dentro de `desarrollo/`):**
    ```bash
    git clone https://github.com/JaimeVGA/Oficina-Conecta-Ingenieria-de-software-.git
-   cd Oficina-Conecta-Ingenieria-de-software-
+   cd Oficina-Conecta-Ingenieria-de-software-/desarrollo
    npm install
    ```
-2. **Configurar variables de entorno:** copia [`.env.example`](.env.example) a `.env.local`:
+2. **Configurar variables de entorno:** copia [`desarrollo/.env.example`](desarrollo/.env.example) a `desarrollo/.env.local`:
    ```env
    NEXT_PUBLIC_SUPABASE_URL=https://TU_PROYECTO.supabase.co
    NEXT_PUBLIC_SUPABASE_ANON_KEY=tu_anon_key
    SUPABASE_SERVICE_ROLE_KEY=tu_service_role_key
    ```
    *(Déjalas vacías para operar en Modo Motor Local sin configurar nube).*
-3. **Inicializar Supabase *(solo si usas base de datos en la nube)*:** ejecuta en orden las **4 migraciones** de `supabase/migrations/` en el SQL Editor de Supabase:
+3. **Inicializar Supabase *(solo si usas base de datos en la nube)*:** ejecuta en orden las **4 migraciones** de `desarrollo/supabase/migrations/` en el SQL Editor de Supabase:
    1. `0001_schema_y_restricciones.sql`
    2. `0002_rls_y_storage.sql`
    3. `0003_funciones_rpc.sql`
    4. `0004_seed_piloto.sql`
 
-   Luego siembra los 8 usuarios piloto y proyectos base:
+   Luego siembra los 8 usuarios piloto y proyectos base desde `desarrollo/`:
    ```bash
    node --env-file=.env.local --import tsx scripts/seed-users.ts
    ```
-4. **Iniciar servidor de desarrollo:**
+4. **Iniciar servidor de desarrollo (desde `desarrollo/`):**
    ```bash
    npm run dev
    ```
@@ -168,9 +169,10 @@ Contraseña por defecto (configurable con `DEMO_USER_PASSWORD`): `OficinaConecta
 | **Personal Operativo (`OP`)** | Diego Cruz | `diego.cruz@oficinaconecta.mx` | Oaxaca (`Logística`) |
 
 ### 3.5 Despliegue en Producción (Vercel + Supabase)
-1. Configura `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY` en **Vercel → Settings → Environment Variables**.
-2. En **Supabase → Authentication → URL Configuration**, registra el dominio de Vercel en **Site URL** y **Redirect URLs**.
-3. Antes de operación productiva real: desactiva *"Allow new users to sign up"* en Supabase Auth y establece `permitir_fallo_bitacora_cp002 = FALSE` en `public.configuracion_pruebas`.
+1. En **Vercel → Settings → General → Root Directory**, establece **`desarrollo`** y guarda el cambio.
+2. Configura `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY` en **Vercel → Settings → Environment Variables**.
+3. En **Supabase → Authentication → URL Configuration**, registra el dominio de Vercel en **Site URL** y **Redirect URLs**.
+4. Antes de operación productiva real: desactiva *"Allow new users to sign up"* en Supabase Auth y establece `permitir_fallo_bitacora_cp002 = FALSE` en `public.configuracion_pruebas`.
 
 ---
 
@@ -178,61 +180,45 @@ Contraseña por defecto (configurable con `DEMO_USER_PASSWORD`): `OficinaConecta
 
 ```text
 Oficina-Conecta-Ingenieria-de-software-/
-├── docs/
-│   ├── adr/                             # Decisiones de arquitectura (ADR-0001, ADR-0002)
-│   ├── evidencias/cp006/                # Archivos .ics v0/v1 e instrucciones de CP-006
-│   ├── DOCUMENTACION_PROYECTO.pdf       # Documentación técnica compilada en PDF
+├── README.md                            # Portada técnica del repositorio
+├── .gitignore                           # Exclusiones de Git para raíz, desarrollo/ y documentacion/
+├── documentacion/                       # Documentación, especificación SRS, ADRs y evidencias
+│   ├── 502_A_1.pdf                      # Especificación SRS IEEE 830 (Línea Base FUE-011)
+│   ├── GLOSSARY.md                      # Glosario canónico del dominio
+│   ├── DOCUMENTACION_PROYECTO.pdf       # Documentación técnica completa archivo por archivo (PDF)
 │   ├── DOCUMENTACION_PROYECTO.tex       # Código fuente LaTeX de la documentación
-│   ├── EVIDENCIA_CASOS_PRUEBA.md        # Registro de verificación CP-001..CP-007
 │   ├── PLAN_IMPLEMENTACION.md           # Plan técnico y contratos DDL/RPC
-│   └── REPORTE_METRICAS_CALIDAD_CLIENTE.txt
-├── public/
-│   └── sw.js                            # Service Worker para modo offline y caché segura
-├── scripts/
-│   ├── seed-users.ts                    # Siembra de usuarios piloto y proyectos base en Supabase
-│   └── verify-all-cp.ts                 # Suite ATDD integral (E2E + CP-001..CP-007)
-├── src/
-│   ├── app/
-│   │   ├── (dashboard)/                 # Layout autenticado, error.tsx y 7 módulos (/, tareas, tareas/[id], proyectos, autorizaciones, bitacora, notificaciones, preferencias)
-│   │   ├── api/                         # 18 endpoints REST (/auth, /health, /dashboard, /proyectos, /tareas, /documentos, /solicitudes, /bitacora, /notificaciones, /calendario)
-│   │   ├── login/page.tsx               # Inicio de sesión responsivo con perfiles desplegables
-│   │   ├── error.tsx / global-error.tsx # Error Boundaries con recuperación offline
-│   │   ├── globals.css                  # Estilos globales, temas dark/midnight y reglas móviles
-│   │   └── layout.tsx                   # RootLayout, metadatos y viewport
-│   ├── components/
-│   │   ├── autorizaciones/              # AutorizacionesClient, SolicitudFormModal, ResolverSolicitudModal, SolicitudEstadoBadge
-│   │   ├── bitacora/                    # BitacoraClient (historial inmutable)
-│   │   ├── documentos/                  # DocumentosTareaPanel, SubirVersionModal
-│   │   ├── layout/                      # AppShell (sidebar, drawer, bottom nav, SW) y RoleBadge
-│   │   ├── notificaciones/              # NotificacionesClient y BandejaSimuladaTable
-│   │   ├── preferences/                 # PreferencesProvider (i18n/temas), PreferenciasClient, UserAvatar
-│   │   ├── proyectos/                   # ProyectosClient (departamentos y proyectos con borradores)
-│   │   ├── session/                     # SessionInactivityGuard y NetworkStatusBanner
-│   │   └── tareas/                      # TareasListClient, TareaDetalleClient, CrearTareaModal, EditarTareaGerenciaModal, AvanceOperativoForm, ExportIcsButton
-│   ├── hooks/
-│   │   ├── useIdempotentDraft.ts        # Borradores locales en sessionStorage con UUID estable
-│   │   └── useInactivityTimer.ts        # Temporizador real de inactividad (13m aviso / 15m purga)
-│   └── lib/
-│       ├── backend/                     # adapter.ts, localEngine.ts, http.ts
-│       ├── crypto/                      # sha256.ts (Web Crypto API)
-│       ├── dates/                       # mexicoCity.ts (America/Mexico_City <-> UTC)
-│       ├── errors/                      # mapRpcError.ts (ERR-001..ERR-005)
-│       ├── ics/                         # generator.ts (RFC 5545)
-│       ├── offline/                     # client.ts (SW, caché, sondeo /api/health y borradores)
-│       ├── security/                    # validation.ts y rateLimit.ts
-│       └── supabase/                    # client.ts, server.ts, types.ts
-├── supabase/migrations/                 # 0001_schema.. a 0004_seed_piloto.sql
-├── tests/unit/                          # 5 suites Vitest (dates, ics, security, offline, engine-cps)
-├── GLOSSARY.md                          # Glosario canónico del dominio
-├── 502_A_1.pdf                          # Especificación SRS IEEE 830 (Línea Base FUE-011)
-├── next.config.mjs                      # Configuración Next.js, CSP y headers de seguridad
-├── package.json / tsconfig.json / tailwind.config.ts / vitest.config.ts / .env.example
+│   ├── EVIDENCIA_CASOS_PRUEBA.md        # Registro de verificación CP-001..CP-007
+│   ├── REPORTE_METRICAS_CALIDAD_CLIENTE.txt
+│   ├── adr/                             # Decisiones de arquitectura (ADR-0001, ADR-0002)
+│   └── evidencias/cp006/                # Archivos .ics v0/v1 e instrucciones de CP-006
+└── desarrollo/                          # Aplicación Next.js, API REST, SQL, scripts y pruebas
+    ├── public/
+    │   └── sw.js                        # Service Worker para modo offline y caché segura
+    ├── scripts/
+    │   ├── seed-users.ts                # Siembra de usuarios piloto y proyectos base en Supabase
+    │   └── verify-all-cp.ts             # Suite ATDD integral (E2E + CP-001..CP-007)
+    ├── src/
+    │   ├── app/
+    │   │   ├── (dashboard)/             # Layout autenticado, error.tsx y 7 módulos
+    │   │   ├── api/                     # 18 endpoints REST
+    │   │   ├── login/page.tsx           # Inicio de sesión responsivo con perfiles desplegables
+    │   │   ├── error.tsx / global-error.tsx
+    │   │   ├── globals.css
+    │   │   └── layout.tsx
+    │   ├── components/                  # 22 componentes UI por dominio
+    │   ├── hooks/                       # useIdempotentDraft.ts, useInactivityTimer.ts
+    │   └── lib/                         # backend/, crypto/, dates/, errors/, ics/, offline/, security/, supabase/
+    ├── supabase/migrations/             # 0001_schema.. a 0004_seed_piloto.sql
+    ├── tests/unit/                      # 5 suites Vitest (15 pruebas)
+    ├── next.config.mjs                  # Configuración Next.js, CSP y headers de seguridad
+    └── package.json / tsconfig.json / tailwind.config.ts / vitest.config.ts / .env.example
 ```
 
 ### Documentación Relacionada
-- [Documentación Técnica Completa (PDF)](docs/DOCUMENTACION_PROYECTO.pdf) · [Fuente LaTeX](docs/DOCUMENTACION_PROYECTO.tex)
-- [Glosario de Dominio (`GLOSSARY.md`)](GLOSSARY.md)
-- [Plan Técnico de Implementación](docs/PLAN_IMPLEMENTACION.md)
-- [Evidencia de Casos de Prueba (`CP-001` a `CP-007`)](docs/EVIDENCIA_CASOS_PRUEBA.md)
-- [ADR-0001: Concurrencia, Atomicidad y Bitácora Append-Only](docs/adr/0001-concurrencia-atomicidad-bitacora.md)
-- [ADR-0002: Control Documental, Hash SHA-256 y Vigencia Exclusiva GS](docs/adr/0002-control-documental-vigencia-gerencia.md)
+- [Documentación Técnica Completa (PDF)](documentacion/DOCUMENTACION_PROYECTO.pdf) · [Fuente LaTeX](documentacion/DOCUMENTACION_PROYECTO.tex)
+- [Glosario de Dominio (`GLOSSARY.md`)](documentacion/GLOSSARY.md)
+- [Plan Técnico de Implementación](documentacion/PLAN_IMPLEMENTACION.md)
+- [Evidencia de Casos de Prueba (`CP-001` a `CP-007`)](documentacion/EVIDENCIA_CASOS_PRUEBA.md)
+- [ADR-0001: Concurrencia, Atomicidad y Bitácora Append-Only](documentacion/adr/0001-concurrencia-atomicidad-bitacora.md)
+- [ADR-0002: Control Documental, Hash SHA-256 y Vigencia Exclusiva GS](documentacion/adr/0002-control-documental-vigencia-gerencia.md)

@@ -22,18 +22,17 @@ next-env.d.ts
 .turbo/
 
 # --- Variables de Entorno y Secretos ---
-# Proteger credenciales, tokens y llaves privadas
 .env
+.env*
 .env*.local
 .env.development.local
 .env.test.local
 .env.production.local
 
-# Permitir explícitamente el archivo de plantilla para el equipo
-!.env.example
+# Permitir explícitamente la plantilla en raíz y en desarrollo/
+!**/.env.example
 
 # --- Base de Datos Local y Storage de Runtime (Oficina Conecta) ---
-# Persistencia local mock ACID y archivos temporales subidos
 .oficina-conecta-local-db.json
 .oficina-conecta-storage/
 *.sqlite
@@ -59,6 +58,13 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# --- Temporales de LaTeX ---
+*.aux
+*.toc
+*.out
+*.fdb_latexmk
+*.fls
+
 # --- Editores e IDEs ---
 .vscode/*
 !.vscode/extensions.json
@@ -73,24 +79,18 @@ lerna-debug.log*
 *.sw?
 
 # --- Archivos del Sistema Operativo ---
-# macOS
 .DS_Store
 .AppleDouble
 .LSOverride
 ._*
-
-# Windows
 Thumbs.db
 Thumbs.db:encryptable
 ehthumbs.db
 ehthumbs_vista.db
 desktop.ini
 $RECYCLE.BIN/
-
-# Linux
 *~
 .directory
 .Trash-*
 
 .vercel
-.env*

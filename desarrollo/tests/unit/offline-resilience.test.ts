@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { hasDirtyLocalDrafts, isNetworkError } from '@/lib/offline/client';
 
@@ -68,7 +69,8 @@ describe('Resiliencia offline y detección de borradores locales', () => {
   });
 
   it('incluye salvaguardas críticas en public/sw.js (limpieza de sesión, caché y exclusión de /api y RSC)', () => {
-    const swPath = path.resolve(process.cwd(), 'public/sw.js');
+    const currentDir = path.dirname(fileURLToPath(import.meta.url));
+    const swPath = path.resolve(currentDir, '../../public/sw.js');
     expect(fs.existsSync(swPath)).toBe(true);
 
     const content = fs.readFileSync(swPath, 'utf8');
