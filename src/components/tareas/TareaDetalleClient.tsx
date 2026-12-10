@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, CalendarCog, Eye, FileCheck2, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, CalendarCog, FileCheck2, ShieldAlert } from 'lucide-react';
 import { AvanceOperativoForm } from '@/components/tareas/AvanceOperativoForm';
 import { EditarTareaGerenciaModal } from '@/components/tareas/EditarTareaGerenciaModal';
 import { ExportIcsButton } from '@/components/tareas/ExportIcsButton';
@@ -74,15 +74,10 @@ export function TareaDetalleClient({
     }
   };
 
-  const isSameSede = actor.sede_id === tarea.sede_id;
-  const canEditAsGs = actor.rol === 'GS' && isSameSede;
-  const canEditAsOp = actor.rol === 'OP' && tarea.responsable_id === actor.id;
   const canRequestAuth =
-    (canEditAsGs || canEditAsOp) &&
+    (actor.rol === 'OP' || actor.rol === 'GS') &&
     tarea.estado !== 'COMPLETADA' &&
     tarea.estado !== 'CANCELADA';
-  const isReadOnlyOtherSede = actor.rol !== 'DN' && !isSameSede;
-  const isReadOnlyOtherOp = actor.rol === 'OP' && isSameSede && !canEditAsOp;
 
   return (
     <div className="space-y-6">
@@ -93,7 +88,7 @@ export function TareaDetalleClient({
 
         <div className="w-full sm:w-auto flex flex-wrap items-center gap-2">
           <ExportIcsButton tareaId={tarea.id} label="Exportar calendario (.ics)" />
-          {canEditAsGs && (
+          {actor.rol === 'GS' && (
             <button
               type="button"
               onClick={() => setShowEditarGsModal(true)}
@@ -113,23 +108,6 @@ export function TareaDetalleClient({
           )}
         </div>
       </div>
-
-      {(isReadOnlyOtherSede || isReadOnlyOtherOp) && (
-        <div
-          role="status"
-          className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-900 flex items-start gap-2.5"
-        >
-          <Eye className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-          <div>
-            <p className="font-semibold">Modo solo observación (Solo lectura)</p>
-            <p className="mt-0.5">
-              {isReadOnlyOtherSede
-                ? `Esta tarea pertenece a la sede ${tarea.sede_nombre} (${tarea.sede_id}). Puedes consultar su estado, fechas y documentos, pero no puedes modificarla desde tu sucursal.`
-                : `Esta tarea está asignada a ${tarea.responsable_nombre}. Puedes consultarla en modo solo lectura sin registrar avances ni cambios.`}
-            </p>
-          </div>
-        </div>
-      )}
 
       {/* Ficha de la tarea */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
@@ -169,7 +147,7 @@ export function TareaDetalleClient({
           </div>
         </div>
 
-        {canEditAsOp && (
+        {actor.rol === 'OP' && (
           <div className="pt-4 border-t border-slate-100">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
               Registrar Avance Operativo
@@ -185,8 +163,6 @@ export function TareaDetalleClient({
         actorRol={actor.rol}
         documentos={documentos}
         onChanged={refreshAll}
-        canUpload={canEditAsGs || canEditAsOp}
-        canDesignateOfficial={canEditAsGs}
       />
 
       {/* Solicitudes de Autorización de la Tarea */}
@@ -202,8 +178,7 @@ export function TareaDetalleClient({
               const canResolve =
                 s.estado === 'PENDIENTE_REVISION' &&
                 actor.rol === s.rol_resolver &&
-                actor.id !== s.solicitante_id &&
-                (actor.rol === 'DN' || isSameSede);
+                actor.id !== s.solicitante_id;
               return (
                 <div key={s.id} className="border border-slate-200 rounded-lg p-3.5 text-xs space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">

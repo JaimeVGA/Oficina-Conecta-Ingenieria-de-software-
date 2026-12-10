@@ -241,9 +241,9 @@ async function main() {
     // -------------------------------------------------------------------------
     // CP-007: Control Documental + Aislamiento RBAC (PER-001..007)
     // -------------------------------------------------------------------------
-    // 1. OP2 y GS CDMX pueden observar la tarea de Puebla en modo solo lectura, pero NO modificarla
-    assert.notEqual(engine.getTareaById(opPue2, tareaId), null);
-    assert.notEqual(engine.getTareaById(gsCdmx, tareaId), null);
+    // 1. OP2 no ve tarea de OP1 y GS CDMX no ve tarea de Puebla (aislamiento estricto por sede)
+    assert.equal(engine.getTareaById(opPue2, tareaId), null);
+    assert.equal(engine.getTareaById(gsCdmx, tareaId), null);
     const opOtherAdv = await engine.actualizarAvanceTarea(opPue2, tareaId, 'EN_PROCESO', 50);
     assert.equal(opOtherAdv.http_status, 403);
     // 2. GS CDMX no puede operar, solicitar ni subir documentos en tarea de Puebla

@@ -395,7 +395,7 @@ export class LocalTransactionalEngine {
 
   public getCatalogos(actor: PerfilUsuario) {
     const db = this.loadState();
-    const sedes = db.sedes;
+    const sedes = db.sedes.filter((s) => actor.rol === 'DN' || s.id === actor.sede_id);
     const departamentos = db.departamentos.filter((d) => actor.rol === 'DN' || d.sede_id === actor.sede_id);
     const usuarios = db.perfiles.filter(
       (u) => actor.rol === 'DN' || u.id === actor.id || (actor.rol === 'GS' && u.sede_id === actor.sede_id)
@@ -486,15 +486,22 @@ export class LocalTransactionalEngine {
     };
   }
 
-  public listTareas(_actor: PerfilUsuario): TareaEnriquecida[] {
+  public listTareas(actor: PerfilUsuario): TareaEnriquecida[] {
     const db = this.loadState();
-    return db.tareas.map((t) => this.enrichTask(db, t)).sort((a, b) => a.fecha_limite.localeCompare(b.fecha_limite));
+    const visible = db.tareas.filter((t) => {
+      if (actor.rol === 'DN') return true;
+      if (actor.rol === 'GS') return t.sede_id === actor.sede_id;
+      return t.responsable_id === actor.id;
+    });
+    return visible.map((t) => this.enrichTask(db, t)).sort((a, b) => a.fecha_limite.localeCompare(b.fecha_limite));
   }
 
-  public getTareaById(_actor: PerfilUsuario, tareaId: string): TareaEnriquecida | null {
+  public getTareaById(actor: PerfilUsuario, tareaId: string): TareaEnriquecida | null {
     const db = this.loadState();
     const t = db.tareas.find((x) => x.id === tareaId);
     if (!t) return null;
+    if (actor.rol === 'GS' && t.sede_id !== actor.sede_id) return null;
+    if (actor.rol === 'OP' && t.responsable_id !== actor.id) return null;
     return this.enrichTask(db, t);
   }
 
@@ -1326,7 +1333,7 @@ export class LocalTransactionalEngine {
   public listBitacora(actor: PerfilUsuario, tareaId?: string): BitacoraEnriquecida[] {
     const db = this.loadState();
     const visible = db.bitacora.filter((b) => {
-      if (tareaId) return b.tarea_id === tareaId;
+      if (tareaId && b.tarea_id !== tareaId) return false;
       if (actor.rol === 'DN') return true;
       if (actor.rol === 'GS') return b.sede_id === actor.sede_id;
       const t = db.tareas.find((x) => x.id === b.tarea_id);
@@ -1360,10 +1367,12 @@ export class LocalTransactionalEngine {
     };
   }
 
-  public listDocumentosTarea(_actor: PerfilUsuario, tareaId: string): DocumentoConVersiones[] | null {
+  public listDocumentosTarea(actor: PerfilUsuario, tareaId: string): DocumentoConVersiones[] | null {
     const db = this.loadState();
     const tarea = db.tareas.find((t) => t.id === tareaId);
     if (!tarea) return null;
+    if (actor.rol === 'GS' && tarea.sede_id !== actor.sede_id) return null;
+    if (actor.rol === 'OP' && tarea.responsable_id !== actor.id) return null;
 
     const docs = db.documentos.filter((d) => d.tarea_id === tareaId);
     return docs.map((d) => {

@@ -248,22 +248,25 @@ describe('Motor Transaccional Oficina Conecta — CPs Críticos', () => {
     expect(vigentes[0]!.etiqueta).toBe('v2');
   });
 
-  it('Visibilidad multisede: otras sucursales pueden observar tareas en solo lectura, pero reciben 403 al modificar', async () => {
+  it('Aislamiento estricto multisede (PER-001..PER-004): cada sede solo ve y opera sus propios registros', async () => {
     const engine = createIsolatedEngine();
+    const dn = engine.authenticate('roberto.salinas@oficinaconecta.mx', 'OficinaConecta2026!')!;
     const gsCdmx = engine.authenticate('laura.gomez@oficinaconecta.mx', 'OficinaConecta2026!')!;
     const opCdmx = engine.authenticate('miguel.torres@oficinaconecta.mx', 'OficinaConecta2026!')!;
     const opPuebla = engine.authenticate('sofia.morales@oficinaconecta.mx', 'OficinaConecta2026!')!;
 
-    const tareasCdmx = engine.listTareas(gsCdmx);
-    const tareaPuebla = tareasCdmx.find((t) => t.sede_id === 'PUEBLA');
+    const tareasDn = engine.listTareas(dn);
+    const tareaPuebla = tareasDn.find((t) => t.sede_id === 'PUEBLA');
     expect(tareaPuebla).toBeTruthy();
 
     const pueblaId = tareaPuebla!.id;
-    expect(engine.getTareaById(gsCdmx, pueblaId)?.id).toBe(pueblaId);
-    expect(engine.getTareaById(opCdmx, pueblaId)?.id).toBe(pueblaId);
-    expect(engine.listTareas(opCdmx).some((t) => t.id === pueblaId)).toBe(true);
+    // DN ve todas las sedes; GS CDMX y OP CDMX NO ven ni acceden a tareas de Puebla
+    expect(engine.listTareas(gsCdmx).some((t) => t.sede_id === 'PUEBLA')).toBe(false);
+    expect(engine.listTareas(opCdmx).some((t) => t.id === pueblaId)).toBe(false);
+    expect(engine.getTareaById(gsCdmx, pueblaId)).toBeNull();
+    expect(engine.getTareaById(opCdmx, pueblaId)).toBeNull();
 
-    // Subir documento como responsable Puebla para comprobar lectura multisede y bloqueo de escritura
+    // Subir documento como responsable Puebla: aislado de otras sedes, visible para DN
     const docRes = await engine.registrarVersionDocumento(opPuebla, {
       tarea_id: pueblaId,
       nombre_documento: 'Bitacora Campo',
@@ -273,8 +276,9 @@ describe('Motor Transaccional Oficina Conecta — CPs Críticos', () => {
       descripcion_cambio: 'Carga inicial Puebla',
     });
     expect(docRes.ok).toBe(true);
-    expect(engine.listDocumentosTarea(gsCdmx, pueblaId)?.length).toBe(1);
-    expect(engine.listDocumentosTarea(opCdmx, pueblaId)?.length).toBe(1);
+    expect(engine.listDocumentosTarea(dn, pueblaId)?.length).toBe(1);
+    expect(engine.listDocumentosTarea(gsCdmx, pueblaId)).toBeNull();
+    expect(engine.listDocumentosTarea(opCdmx, pueblaId)).toBeNull();
 
     // Cualquier intento de modificación desde otra sede recibe 403 (ERR-001)
     const gsEdit = await engine.actualizarTareaGerencia(gsCdmx, pueblaId, { titulo: 'Intento CDMX' });

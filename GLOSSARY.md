@@ -6,16 +6,16 @@
 ---
 
 ### Sede
-Unidad física territorial y centro operativo de la organización. El alcance cerrado del sistema abarca exactamente tres sedes piloto: **Ciudad de México** (`CDMX`), **Oaxaca de Juárez** (`OAXACA`) y **Puebla de Zaragoza** (`PUEBLA`). Cada sede opera bajo un principio de aislamiento horizontal estricto.
+Unidad física territorial y centro operativo de la organización. El alcance cerrado del sistema abarca exactamente tres sedes piloto: **Ciudad de México** (`CDMX`), **Oaxaca de Juárez** (`OAXACA`) y **Puebla de Zaragoza** (`PUEBLA`). Las operaciones de lectura y escritura de una sede permanecen estrictamente aisladas de las demás sedes, salvo para Dirección Nacional.
 
 ### Departamento
 División funcional interna de una sede (por ejemplo: *Operaciones*, *Infraestructura*, *Logística*, *Supervisión Regional*, *Mantenimiento*, *Redes y Soporte*). Todo departamento pertenece a una y solo una sede.
 
 ### Personal Operativo (OP)
-Rol de usuario asignado a una sede y departamento. Consulta exclusivamente las tareas que tiene asignadas y sus documentos asociados; registra avances de ejecución, carga revisiones de documentos (`v1`, `v2`...) y emite solicitudes de prórroga o cambio de alcance. No puede visualizar las tareas asignadas a otros colaboradores.
+Rol de usuario asignado a una sede y departamento. Consulta, registra avances, carga revisiones documentales (`v1`, `v2`...) y emite solicitudes de prórroga o cambio de alcance únicamente sobre sus tareas asignadas. No tiene acceso de lectura ni escritura a tareas de otros operativos ni de otras sedes.
 
 ### Gerencia de Sede (GS)
-Rol con autoridad administrativa sobre los proyectos, departamentos, tareas y personal de su sede física. Resuelve solicitudes de prórroga de hasta 5 días naturales (que no alteren la fecha fin del proyecto) y es la **única autoridad facultada para designar la versión oficial / vigente de un documento**. Tiene prohibido consultar o modificar información de sedes ajenas.
+Rol con autoridad administrativa sobre los proyectos, departamentos, tareas y personal de su sede física. Resuelve solicitudes de prórroga de hasta 5 días naturales (que no alteren la fecha fin del proyecto) y es la **única autoridad facultada para designar la versión oficial / vigente de un documento** en su sede. Su visibilidad y operación están estrictamente aisladas a su propia sede (`HTTP 403 / ERR-001` ante cualquier acceso cruzado).
 
 ### Dirección Nacional (DN)
 Rol corporativo de supervisión transversal con visibilidad analítica global sobre todas las sedes, proyectos, tareas, métricas e historial de autorizaciones. Resuelve solicitudes de prórroga mayores a 5 días naturales, prórrogas que afecten la fecha fin de un proyecto, cambios de alcance o cualquier solicitud donde el solicitante sea un Gerente de Sede. No interviene en la administración de tareas locales ni puede designar la vigencia de documentos de una sede.

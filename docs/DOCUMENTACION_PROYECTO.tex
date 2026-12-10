@@ -1,0 +1,1366 @@
+\documentclass[10pt,letterpaper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=1.9cm]{geometry}
+\usepackage{xcolor}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage[hidelinks]{hyperref}
+
+% Etiquetas en espanol sin depender de paquetes babel opcionales
+\renewcommand{\contentsname}{Índice General}
+\renewcommand{\tablename}{Tabla}
+\renewcommand{\figurename}{Figura}
+
+% Profundidad de numeracion e indice para incluir cada archivo individual
+\setcounter{tocdepth}{3}
+\setcounter{secnumdepth}{3}
+
+% Paleta institucional de Oficina Conecta
+\definecolor{ocBrand}{HTML}{1554B8}
+\definecolor{ocDark}{HTML}{0F172A}
+\definecolor{ocSlate}{HTML}{475569}
+\definecolor{ocAccent}{HTML}{059669}
+
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{3em}
+
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\sectrule}{\vspace{2pt}\noindent{\color{ocBrand}\rule{\linewidth}{0.8pt}}\par\vspace{4pt}}
+\newcommand{\filerule}{\vspace{1pt}\noindent{\color{ocSlate}\rule{\linewidth}{0.35pt}}\par\vspace{2pt}}
+\newcommand{\fileheader}[2]{\subsubsection{\code{#1}}\filerule\noindent\textbf{Propósito:} #2\par}
+
+\begin{document}
+\pagenumbering{roman}
+
+% ============================================================================
+% PORTADA
+% ============================================================================
+\begin{titlepage}
+  \centering
+  \vspace*{1.2cm}
+  {\color{ocBrand}\rule{\linewidth}{2.2pt}}\\[0.55cm]
+  {\Huge\bfseries\color{ocDark} Oficina Conecta}\\[0.25cm]
+  {\Large\color{ocBrand} Sistema Web de Gestión Operativa Multisede}\\[0.45cm]
+  {\color{ocBrand}\rule{\linewidth}{1.0pt}}\\[1.0cm]
+
+  {\LARGE\bfseries Documentación Técnica Integral y Referencia Exhaustiva Archivo por Archivo}\\[0.4cm]
+  {\large Ingeniería de Software --- Grupo 502-A, Equipo I}\\[1.2cm]
+
+  \begin{tabular}{|p{4.8cm}|p{9.8cm}|}
+    \hline
+    \textbf{Especificación Base} & SRS IEEE 830 (\code{502\_A\_1.pdf}, Línea Base v1.0, acuerdo \code{FUE-011}) \\
+    \hline
+    \textbf{Alcance Geográfico} & 3 sedes piloto: Ciudad de México (\code{CDMX}), Oaxaca de Juárez (\code{OAXACA}) y Puebla de Zaragoza (\code{PUEBLA}) \\
+    \hline
+    \textbf{Arquitectura} & Next.js 14.2.35 (App Router), React 18.3, TypeScript 5.7 estricto, Tailwind CSS 3.4, Supabase PostgreSQL 15 y Motor Local ACID \\
+    \hline
+    \textbf{Cobertura Documentada} & Referencia archivo por archivo de 100\% del repositorio: configuración, Service Worker, 4 migraciones SQL (11 tablas y 11 RPCs), 2 scripts CLI, 15 librerías/hooks, 15 páginas/layouts, 18 endpoints REST, 22 componentes UI, 5 suites Vitest y documentación técnica \\
+    \hline
+    \textbf{Nivel de Detalle} & Funciones, componentes, handlers HTTP, métodos, triggers, RPCs PL/pgSQL, variables de estado, referencias, constantes, tipos/interfaces y columnas SQL por archivo \\
+    \hline
+    \textbf{Entorno de Producción} & \url{https://oficina-conecta-ingenieria-de-softw.vercel.app} \\
+    \hline
+    \textbf{Validación Automatizada} & 15 pruebas unitarias (Vitest) + Verificación integral E2E (\code{CP-001} a \code{CP-007}) \\
+    \hline
+    \textbf{Fecha de Emisión} & Diciembre de 2026 \\
+    \hline
+  \end{tabular}
+
+  \vfill
+  {\small\color{ocSlate}
+    Estructura: 1. Descripción General \quad|\quad 2. Arquitectura y Flujo Principal \quad|\quad 3. Instalación y Uso \quad|\quad 4. Estructura de Carpetas y Referencia Archivo por Archivo
+  }
+\end{titlepage}
+
+\tableofcontents
+\newpage
+\pagenumbering{arabic}
+
+% ============================================================================
+% 1. DESCRIPCION GENERAL
+% ============================================================================
+\section{Descripción General}
+\sectrule
+
+\subsection{Propósito y Contexto del Sistema}
+\textbf{Oficina Conecta} es una plataforma web centralizada para la gestión operativa, control documental, autorizaciones atómicas de cambios, seguimiento de fechas límite y operación resiliente sin conexión en una organización multisede. Fue diseñada y construida por el \textbf{Grupo 502-A, Equipo I} tomando como línea base contractual la especificación de requisitos \code{502\_A\_1.pdf} (Línea Base v1.0, acuerdo \code{FUE-011}).
+
+El sistema atiende cinco necesidades operativas prioritarias identificadas en la operación diaria de las sucursales:
+\begin{enumerate}
+  \item \textbf{Aislamiento operativo estricto por sede:} Centraliza proyectos y tareas de las tres sucursales aislando completamente lectura y escritura por sede y responsable (\code{HTTP 403 / ERR-001} ante accesos cruzados), reservando la visión transversal exclusivamente para Dirección Nacional (\code{DN}).
+  \item \textbf{Control formal de prórrogas y cambios de alcance:} Sustituye acuerdos informales por solicitudes idempotentes (\code{idempotency\_key} UUID) con enrutamiento automático según la regla \code{RN-001} hacia Gerencia de Sede (\code{GS}) o Dirección Nacional (\code{DN}).
+  \item \textbf{Prevención de condiciones de carrera y trazabilidad inmutable:} Bloquea registros con \code{SELECT ... FOR UPDATE} en orden determinístico e inserta de manera atómica en \code{bitacora\_autorizaciones} (\emph{append-only}, sin edición ni borrado).
+  \item \textbf{Control documental versionado con integridad SHA-256:} Permite múltiples entregables por tarea, revisiones consecutivas (\code{v1}, \code{v2}, ...), alerta no bloqueante ante archivos duplicados por hash y designación de versión \emph{Oficial / Vigente} exclusiva de \code{GS}.
+  \item \textbf{Resiliencia ante pérdida de conectividad:} Preserva formularios capturados en \code{sessionStorage} sin envío automático al reconectar, cachea vistas visitadas y activos estáticos mediante Service Worker (\code{public/sw.js}) y aplica cierre real por inactividad (\code{13m}/\code{15m}).
+\end{enumerate}
+
+\subsection{Alcance Cerrado, Sedes Piloto y Zona Horaria (\code{RES-001} y \code{RES-003})}
+El alcance del Incremento 1 comprende exactamente \textbf{3 sedes piloto} y \textbf{6 departamentos base} (Tabla~\ref{tab:sedes}). Todas las reglas de negocio basadas en calendario (días naturales de prórroga, validación de \code{fecha\_fin\_proyecto} y despliegue en pantalla) se evalúan en \code{America/Mexico\_City}, mientras que el almacenamiento en PostgreSQL y la exportación iCalendar usan UTC (\code{TIMESTAMPTZ}).
+
+\begin{table}[ht!]
+  \centering
+  \caption{Catálogo cerrado de sedes piloto y departamentos base.}
+  \label{tab:sedes}
+  \begin{tabular}{|p{2.6cm}|p{2.2cm}|p{4.4cm}|p{5.6cm}|}
+    \hline
+    \textbf{ID de Sede} & \textbf{Código} & \textbf{Nombre Oficial} & \textbf{Departamentos Iniciales} \\
+    \hline
+    \code{CDMX} & \code{CDMX} & Ciudad de México & Operaciones, Infraestructura \\
+    \hline
+    \code{OAXACA} & \code{OAX} & Oaxaca de Juárez & Logística, Supervisión Regional \\
+    \hline
+    \code{PUEBLA} & \code{PUE} & Puebla de Zaragoza & Mantenimiento, Redes y Soporte \\
+    \hline
+  \end{tabular}
+\end{table}
+
+\subsection{Roles y Matriz de Permisos (RBAC)}
+Cada cuenta de usuario corresponde 1:1 a un registro en \code{perfiles\_usuario} con uno de tres roles excluyentes (\code{OP}, \code{GS} o \code{DN}). La Tabla~\ref{tab:rbac} resume las operaciones autorizadas y las restricciones aplicadas tanto en la interfaz como en API, RLS y funciones RPC.
+
+\begin{longtable}{|p{3.0cm}|p{6.5cm}|p{5.5cm}|}
+  \caption{Matriz de roles, permisos operativos y restricciones de seguridad.}
+  \label{tab:rbac} \\
+  \hline
+  \textbf{Rol} & \textbf{Acciones Autorizadas} & \textbf{Restricciones (\code{HTTP 403})} \\
+  \hline
+  \endfirsthead
+  \hline
+  \textbf{Rol} & \textbf{Acciones Autorizadas} & \textbf{Restricciones (\code{HTTP 403})} \\
+  \hline
+  \endhead
+  \textbf{Personal Operativo (\code{OP})} &
+  Actualiza estado (\code{ASIGNADA}, \code{EN\_PROCESO}, \code{COMPLETADA}) y porcentaje de avance únicamente en sus tareas asignadas; sube revisiones documentales (\code{v1}, \code{v2}...) en sus tareas; solicita prórrogas o cambios de alcance. &
+  No consulta ni edita tareas de otros operativos ni de otras sedes; no crea departamentos, proyectos ni tareas; no designa versiones documentales oficiales (\code{PER-007}); no resuelve solicitudes. \\
+  \hline
+  \textbf{Gerencia de Sede (\code{GS})} &
+  Consulta y administra departamentos, proyectos, tareas, documentos, solicitudes y bitácora únicamente de su propia sede; edita tareas locales dentro de \code{fecha\_fin\_proyecto}; resuelve prórrogas de \code{OP} con $\Delta d \le 5$ días naturales dentro del proyecto; \textbf{único rol} que marca versiones documentales como \emph{Oficial / Vigente} en su sede. &
+  Aislamiento estricto: prohibido consultar, modificar, avanzar, autorizar o cargar documentos de otras sedes (\code{ERR-001}); prohibido auto-aprobar solicitudes propias (\code{ERR-003}); sus propias solicitudes escalan automáticamente a \code{DN}. \\
+  \hline
+  \textbf{Dirección Nacional (\code{DN})} &
+  Supervisión global de métricas, sedes, proyectos, tareas, documentos, notificaciones y bitácora; resuelve prórrogas $>5$ días naturales, prórrogas que amplíen \code{fecha\_fin\_proyecto}, todo cambio de alcance y toda solicitud emitida por \code{GS}. &
+  No crea departamentos, proyectos ni tareas locales; no edita tareas locales directamente (\code{PER-003}); no designa versiones documentales oficiales (\code{PER-007}). \\
+  \hline
+\end{longtable}
+
+\subsection{Exclusiones Estrictas del Alcance (\code{RES-002})}
+Por acuerdo contractual, el sistema excluye explícitamente:
+\begin{itemize}
+  \item Módulos financieros, de presupuestos o de control de costos.
+  \item Firma digital criptográfica (ninguna acción o dictamen se presenta como firma electrónica avanzada).
+  \item Captura, lectura o almacenamiento de direcciones IP en tablas de base de datos, bitácoras de auditoría o limitadores de tasa.
+  \item Integración directa por API propietaria con Google Calendar o Microsoft Outlook (se utiliza exportación estándar \code{.ics} RFC 5545).
+\end{itemize}
+
+% ============================================================================
+% 2. ARQUITECTURA Y FLUJO PRINCIPAL
+% ============================================================================
+\section{Arquitectura y Flujo Principal}
+\sectrule
+
+\subsection{Arquitectura por Capas y Stack Tecnológico}
+Oficina Conecta sigue una arquitectura \emph{fullstack} modular sobre \textbf{Next.js 14.2.35 (App Router)}, \textbf{React 18.3}, \textbf{TypeScript 5.7} en modo estricto (\code{strict: true}, \code{noUncheckedIndexedAccess: true}) y \textbf{Tailwind CSS 3.4}:
+\begin{enumerate}
+  \item \textbf{Capa de Presentación (SSR + Client Components):} Las rutas bajo \code{src/app/(dashboard)/} se ejecutan en servidor (\code{force-dynamic}), verifican sesión y precargan datos que hidratan a los 22 componentes interactivos bajo \code{src/components/}.
+  \item \textbf{Capa API REST y Seguridad (\code{src/app/api/} y \code{src/lib/security/}):} 18 rutas REST que validan identidad con \code{requireActor()}, origen mismo-sitio CSRF (\code{verifySameOriginMutation}), UUIDs, longitudes máximas, extensiones/MIME de archivos y límite de tasa en memoria por correo sin IP.
+  \item \textbf{Capa de Adaptador Dual (\code{src/lib/backend/adapter.ts}):} Selecciona en tiempo de ejecución mediante \code{getBackendMode()} entre \textbf{Supabase} (PostgreSQL 15 + RLS + 11 RPCs PL/pgSQL + Storage privado) y el \textbf{Motor Local Transaccional ACID} (\code{src/lib/backend/localEngine.ts}), garantizando equivalencia funcional en pruebas, desarrollo local y producción.
+  \item \textbf{Capa de Resiliencia Cliente (\code{public/sw.js}, \code{src/lib/offline/}, \code{src/hooks/}):} Service Worker con caché de activos (\code{oc-static-v1}) y vistas visitadas (\code{oc-pages-v1}), borradores idempotentes en \code{sessionStorage}, sondeo ligero contra \code{/api/health}, monitor real de inactividad (\code{13m}/\code{15m}) y Error Boundaries.
+\end{enumerate}
+
+\subsection{Modelo Relacional y Migraciones SQL (\code{0001} a \code{0004})}
+El modelo en PostgreSQL 15 se define en 4 migraciones bajo \code{supabase/migrations/} con \textbf{10 tablas de dominio} más \code{configuracion\_pruebas} (Tabla~\ref{tab:tablas}).
+
+\begin{longtable}{|p{4.3cm}|p{10.7cm}|}
+  \caption{Tablas del esquema relacional PostgreSQL y sus invariantes clave.}
+  \label{tab:tablas} \\
+  \hline
+  \textbf{Tabla} & \textbf{Responsabilidad e Invariantes} \\
+  \hline
+  \endfirsthead
+  \hline
+  \textbf{Tabla} & \textbf{Responsabilidad e Invariantes} \\
+  \hline
+  \endhead
+  \code{sedes} & Catálogo cerrado (\code{CDMX}, \code{OAXACA}, \code{PUEBLA}) con \code{codigo\_corto} único. \\
+  \hline
+  \code{departamentos} & Divisiones internas por sede con unicidad \code{(sede\_id, nombre)} y clave compuesta \code{(id, sede\_id)}. \\
+  \hline
+  \code{perfiles\_usuario} & Perfil 1:1 con \code{auth.users}. \code{CHECK} exige \code{sede\_id IS NULL} para \code{DN} y no nulo para \code{GS}/\code{OP}. \\
+  \hline
+  \code{proyectos} & Proyectos locales con \code{fecha\_fin\_proyecto} (\code{DATE}), estado y llave foránea compuesta hacia departamento/sede. \\
+  \hline
+  \code{tareas} & Actividades con folio único, \code{fecha\_limite} (\code{TIMESTAMPTZ}), avance \code{0..100}, \code{sequence\_ics} y FKs compuestas de sede. \\
+  \hline
+  \code{solicitudes\_autorizacion} & Solicitudes \code{PRORROGA\_FECHA} o \code{CAMBIO\_ALCANCE} con idempotencia \code{UNIQUE(solicitante\_id, idempotency\_key)}. \\
+  \hline
+  \code{bitacora\_autorizaciones} & Historial inmutable \emph{append-only} (sin IP) con snapshots de resolutor, dictamen y cambio aplicado. \\
+  \hline
+  \code{documentos\_tarea} & Entregables lógicos por tarea con unicidad \code{(tarea\_id, nombre\_documento)}. \\
+  \hline
+  \code{documento\_versiones} & Versiones consecutivas (\code{etiqueta = 'v' || numero\_version}), \code{hash\_sha256} y bandera única \code{es\_vigente}. \\
+  \hline
+  \code{correos\_simulados} & Notificaciones idempotentes por \code{clave\_evento} para asignación, solicitud, resolución y recordatorios \code{48h}/\code{24h}. \\
+  \hline
+  \code{configuracion\_pruebas} & Tabla interna sin acceso público que habilita la inyección controlada de fallo en bitácora (\code{CP-002}). \\
+  \hline
+\end{longtable}
+
+\subsection{Flujo Principal End-to-End}
+La Figura~\ref{fig:flujo} ilustra las seis fases del ciclo operativo desde la autenticación hasta la persistencia atómica en bitácora y exportación \code{.ics}.
+
+\begin{figure}[ht!]
+  \centering
+  \begin{tabular}{|>{\centering\arraybackslash}p{14.8cm}|}
+    \hline
+    \textbf{Fase 1: Autenticación, Seguridad y Resiliencia Offline} \\
+    \small \code{POST /api/auth/login} $\rightarrow$ Cookie SSR / HMAC Local $\rightarrow$ Monitor \code{13m/15m} + Service Worker \code{public/sw.js} \\
+    \hline
+    $\downarrow$ \\
+    \hline
+    \textbf{Fase 2: Estructura Organizacional y Asignación (\code{GS})} \\
+    \small Crea Departamento/Proyecto $\rightarrow$ \code{crear\_tarea} (\code{sequence\_ics = 0}) $\rightarrow$ Programa avisos \code{ASIGNACION}, \code{48h} y \code{24h} \\
+    \hline
+    $\downarrow$ \\
+    \hline
+    \textbf{Fase 3: Ejecución, Control Documental y Aislamiento por Sede} \\
+    \small \code{OP} registra avance y sube versiones \code{v1, v2} (hash \code{SHA-256}) $\rightarrow$ \code{GS} marca versión \emph{Oficial / Vigente} \\
+    \small Cada sede permanece aislada en lectura y escritura; solo \code{DN} supervisa todas las sedes \\
+    \hline
+    $\downarrow$ \\
+    \hline
+    \textbf{Fase 4: Solicitud Idempotente de Cambio} \\
+    \small Borrador en \code{sessionStorage} + \code{idempotency\_key} UUID $\rightarrow$ Enrutamiento \code{RN-001} (\code{GS} si $\le 5$ días en proyecto; resto \code{DN}) \\
+    \hline
+    $\downarrow$ \\
+    \hline
+    \textbf{Fase 5: Resolución Concurrente Atómica (\code{GS} o \code{DN})} \\
+    \small \code{SELECT ... FOR UPDATE} (orden anti-deadlock: \code{tareas} $\rightarrow$ \code{solicitudes} $\rightarrow$ \code{proyectos}) \\
+    \small Valida vigencia: si cambió \code{fecha\_limite} $\rightarrow$ \code{INVALIDADA\_POR\_DESACTUALIZACION} (\code{HTTP 409}) \\
+    \hline
+    $\downarrow$ \\
+    \hline
+    \textbf{Fase 6: Salidas Atómicas (Bitácora, Recordatorios y \code{.ics})} \\
+    \small Actualiza tarea (\code{sequence\_ics + 1}) + Inserta en bitácora \emph{append-only} + Reprograma avisos + Exporta \code{.ics} RFC 5545 \\
+    \hline
+  \end{tabular}
+  \caption{Flujo operativo principal End-to-End de Oficina Conecta.}
+  \label{fig:flujo}
+\end{figure}
+
+\subsection{Catálogo de Endpoints REST y Códigos de Error}
+La Tabla~\ref{tab:endpoints} y la Tabla~\ref{tab:errores} sintetizan los 18 endpoints REST y los 5 códigos de error normalizados.
+
+\begin{longtable}{|p{5.8cm}|p{2.3cm}|p{6.9cm}|}
+  \caption{Catálogo de los 18 endpoints REST en \code{src/app/api/}.}
+  \label{tab:endpoints} \\
+  \hline
+  \textbf{Endpoint} & \textbf{Métodos} & \textbf{Operación} \\
+  \hline
+  \endfirsthead
+  \hline
+  \textbf{Endpoint} & \textbf{Métodos} & \textbf{Operación} \\
+  \hline
+  \endhead
+  \code{/api/auth/login} & \code{POST} & Inicia sesión, aplica rate limit por correo y emite cookie SSR o HMAC local. \\
+  \hline
+  \code{/api/auth/logout} & \code{POST} & Cierra sesión local en Supabase y elimina cookie \code{oc\_local\_session}. \\
+  \hline
+  \code{/api/auth/me} & \code{GET} & Retorna perfil autenticado, modo de backend (\code{supabase}/\code{local}) y catálogos. \\
+  \hline
+  \code{/api/health} & \code{GET}, \code{HEAD} & Sondeo instantáneo sin BD para verificar reconexión desde modo offline. \\
+  \hline
+  \code{/api/dashboard/metricas} & \code{GET} & Devuelve KPIs consolidados por sede según el rol autenticado. \\
+  \hline
+  \code{/api/proyectos} & \code{GET}, \code{POST} & Consulta proyectos/catálogos y crea departamentos o proyectos (\code{GS}). \\
+  \hline
+  \code{/api/tareas} & \code{GET}, \code{POST} & Lista tareas aisladas por rol/sede y crea tareas asignadas (\code{GS}). \\
+  \hline
+  \code{/api/tareas/[id]} & \code{GET}, \code{PATCH} & Consulta ficha de tarea y aplica avance (\code{OP}) o edición gerencial (\code{GS}). \\
+  \hline
+  \code{/api/tareas/[id]/documentos} & \code{GET}, \code{POST} & Consulta entregables/versiones y registra revisiones (\code{multipart/form-data}). \\
+  \hline
+  \code{/api/tareas/[id]/documentos/verificar-hash} & \code{POST} & Evalúa coincidencia de hash \code{SHA-256} dentro del mismo documento. \\
+  \hline
+  \code{/api/documentos/versiones/[versionId]/descarga} & \code{GET} & Redirige a Signed URL (60s) en Supabase o entrega binario en modo local. \\
+  \hline
+  \code{/api/documentos/versiones/[versionId]/vigente} & \code{POST} & Designa versión documental como \emph{Oficial / Vigente} (exclusivo \code{GS}). \\
+  \hline
+  \code{/api/solicitudes} & \code{GET}, \code{POST} & Lista solicitudes visibles y crea prórroga o cambio de alcance con UUID. \\
+  \hline
+  \code{/api/solicitudes/[id]/resolver} & \code{POST} & Emite dictamen atómico (\code{APROBADA}/\code{RECHAZADA}) con bloqueo pesimista. \\
+  \hline
+  \code{/api/bitacora} & \code{GET}, \code{PUT}, \code{PATCH}, \code{DELETE} & Consulta bitácora; rechaza mutaciones con \code{HTTP 403 / ERR-005 / SQLSTATE 42501}. \\
+  \hline
+  \code{/api/notificaciones} & \code{GET} & Lista correos simulados emitidos, programados y cancelados. \\
+  \hline
+  \code{/api/notificaciones/simular-tiempo} & \code{POST} & Evalúa recordatorios \code{48h}/\code{24h} vencidos sin duplicados. \\
+  \hline
+  \code{/api/calendario/export} & \code{GET} & Exporta archivo \code{.ics} (RFC 5545) filtrado por tarea, proyecto o sede. \\
+  \hline
+\end{longtable}
+
+\begin{table}[ht!]
+  \centering
+  \caption{Códigos de error normalizados en \code{src/lib/errors/mapRpcError.ts}.}
+  \label{tab:errores}
+  \begin{tabular}{|p{2.2cm}|p{2.2cm}|p{10.6cm}|}
+    \hline
+    \textbf{Código} & \textbf{HTTP} & \textbf{Significado} \\
+    \hline
+    \code{ERR-001} & \code{403} / \code{401} & Permiso denegado, intento de escritura entre sedes, bloqueo CSRF o sesión inválida. \\
+    \hline
+    \code{ERR-002} & \code{422} / \code{404} & Validación fallida: campos vacíos, UUID mal formado, archivo prohibido o registro no encontrado. \\
+    \hline
+    \code{ERR-003} & \code{403} & Intento prohibido de auto-aprobación sobre una solicitud creada por el mismo usuario. \\
+    \hline
+    \code{ERR-004} & \code{409} & Conflicto de concurrencia, nombre duplicado o solicitud invalidada por desactualización. \\
+    \hline
+    \code{ERR-005} & \code{500} / \code{403} & Fallo atómico con \code{ROLLBACK} total o mutación prohibida en bitácora (\code{42501}). \\
+    \hline
+  \end{tabular}
+\end{table}
+
+% ============================================================================
+% 3. INSTALACION Y USO
+% ============================================================================
+\section{Instalación y Uso}
+\sectrule
+
+\subsection{Requisitos Previos e Instalación Local}
+\begin{itemize}
+  \item \textbf{Node.js 20+} (recomendado 20 o 22 LTS) y \code{npm}.
+  \item \textbf{Proyecto Supabase} (opcional): si \code{NEXT\_PUBLIC\_SUPABASE\_URL} y \code{NEXT\_PUBLIC\_SUPABASE\_ANON\_KEY} se dejan vacías, la aplicación activa automáticamente el \textbf{Motor Local Transaccional ACID} con datos piloto presembrados.
+\end{itemize}
+
+Pasos de puesta en marcha:
+\begin{verbatim}
+git clone https://github.com/JaimeVGA/Oficina-Conecta-Ingenieria-de-software-.git
+cd Oficina-Conecta-Ingenieria-de-software-
+npm install
+cp .env.example .env.local
+npm run dev
+\end{verbatim}
+
+Si se utiliza Supabase en la nube, ejecutar secuencialmente en el SQL Editor las 4 migraciones (\code{0001} a \code{0004}) de \code{supabase/migrations/} y luego ejecutar:
+\begin{verbatim}
+node --env-file=.env.local --import tsx scripts/seed-users.ts
+\end{verbatim}
+
+\subsection{Comandos NPM y Cuentas Piloto}
+\begin{table}[ht!]
+  \centering
+  \caption{Scripts operativos definidos en \code{package.json}.}
+  \begin{tabular}{|p{4.2cm}|p{10.8cm}|}
+    \hline
+    \textbf{Comando} & \textbf{Descripción} \\
+    \hline
+    \code{npm run dev} & Inicia servidor de desarrollo Next.js en \code{http://localhost:3000}. \\
+    \hline
+    \code{npm run build} / \code{start} & Genera el bundle optimizado de producción y levanta el servidor Next.js. \\
+    \hline
+    \code{npm run typecheck} & Ejecuta validación de tipos TypeScript estricta (\code{tsc --noEmit --incremental false}). \\
+    \hline
+    \code{npm test} & Ejecuta las 5 suites unitarias (15 pruebas) mediante Vitest (\code{vitest run}). \\
+    \hline
+    \code{npm run verify:cp} & Ejecuta el recorrido E2E completo y valida \code{CP-001} a \code{CP-007} generando archivos \code{.ics}. \\
+    \hline
+    \code{npm run seed} & Siembra los 8 usuarios piloto y 3 proyectos iniciales en Supabase. \\
+    \hline
+  \end{tabular}
+\end{table}
+
+\begin{table}[ht!]
+  \centering
+  \caption{Cuentas piloto de demostración (contraseña por defecto: \code{OficinaConecta2026!}).}
+  \begin{tabular}{|p{2.2cm}|p{3.4cm}|p{5.8cm}|p{3.6cm}|}
+    \hline
+    \textbf{Rol} & \textbf{Nombre} & \textbf{Correo Institucional} & \textbf{Sede / Depto} \\
+    \hline
+    \code{DN} & Roberto Salinas & \code{roberto.salinas@oficinaconecta.mx} & Global (Todas) \\
+    \hline
+    \code{GS} & Carlos Méndez & \code{carlos.mendez@oficinaconecta.mx} & Puebla / Mantenimiento \\
+    \hline
+    \code{GS} & Laura Gómez & \code{laura.gomez@oficinaconecta.mx} & CDMX / Operaciones \\
+    \hline
+    \code{GS} & Elena Vásquez & \code{elena.vasquez@oficinaconecta.mx} & Oaxaca / Logística \\
+    \hline
+    \code{OP} & Sofía Morales & \code{sofia.morales@oficinaconecta.mx} & Puebla / Mantenimiento \\
+    \hline
+    \code{OP} & Pedro Ramírez & \code{pedro.ramirez@oficinaconecta.mx} & Puebla / Redes y Soporte \\
+    \hline
+    \code{OP} & Miguel Torres & \code{miguel.torres@oficinaconecta.mx} & CDMX / Operaciones \\
+    \hline
+    \code{OP} & Diego Cruz & \code{diego.cruz@oficinaconecta.mx} & Oaxaca / Logística \\
+    \hline
+  \end{tabular}
+\end{table}
+
+\subsection{Despliegue en Producción (Vercel + Supabase)}
+\begin{enumerate}
+  \item Definir \code{NEXT\_PUBLIC\_SUPABASE\_URL}, \code{NEXT\_PUBLIC\_SUPABASE\_ANON\_KEY} y \code{SUPABASE\_SERVICE\_ROLE\_KEY} en Vercel (\emph{Settings $\rightarrow$ Environment Variables}).
+  \item Registrar la URL de producción en Supabase (\emph{Authentication $\rightarrow$ URL Configuration}).
+  \item Desactivar registro libre en Supabase Auth y establecer \code{permitir\_fallo\_bitacora\_cp002 = FALSE} en \code{public.configuracion\_pruebas} antes de operación productiva.
+\end{enumerate}
+
+% ============================================================================
+% 4. ESTRUCTURA DE CARPETAS Y REFERENCIA ARCHIVO POR ARCHIVO
+% ============================================================================
+\newpage
+\section{Estructura de Carpetas y Referencia Exhaustiva Archivo por Archivo}
+\sectrule
+
+A continuación se presenta la jerarquía completa del repositorio seguida de la documentación técnica dedicada archivo por archivo, detallando para cada uno sus funciones, componentes, métodos, triggers, RPCs, constantes, tipos, estados y variables internas.
+
+\begin{verbatim}
+Oficina-Conecta-Ingenieria-de-software-/
+|-- .env.example
+|-- .gitignore
+|-- 502_A_1.pdf
+|-- GLOSSARY.md
+|-- README.md
+|-- next.config.mjs
+|-- package.json
+|-- postcss.config.mjs
+|-- tailwind.config.ts
+|-- tsconfig.json
+|-- vitest.config.ts
+|-- public/
+|   +-- sw.js
+|-- docs/
+|   |-- DOCUMENTACION_PROYECTO.pdf
+|   |-- DOCUMENTACION_PROYECTO.tex
+|   |-- EVIDENCIA_CASOS_PRUEBA.md
+|   |-- PLAN_IMPLEMENTACION.md
+|   |-- REPORTE_METRICAS_CALIDAD_CLIENTE.txt
+|   |-- adr/
+|   |   |-- 0001-concurrencia-atomicidad-bitacora.md
+|   |   +-- 0002-control-documental-vigencia-gerencia.md
+|   +-- evidencias/cp006/
+|       |-- INSTRUCCIONES_CP006.md
+|       |-- tarea_v0.ics
+|       +-- tarea_v1.ics
+|-- scripts/
+|   |-- seed-users.ts
+|   +-- verify-all-cp.ts
+|-- supabase/migrations/
+|   |-- 0001_schema_y_restricciones.sql
+|   |-- 0002_rls_y_storage.sql
+|   |-- 0003_funciones_rpc.sql
+|   +-- 0004_seed_piloto.sql
+|-- tests/unit/
+|   |-- dates-mexico-city.test.ts
+|   |-- engine-cps.test.ts
+|   |-- ics-generator.test.ts
+|   |-- offline-resilience.test.ts
+|   +-- security-hardening.test.ts
++-- src/
+    |-- app/
+    |   |-- error.tsx
+    |   |-- global-error.tsx
+    |   |-- globals.css
+    |   |-- layout.tsx
+    |   |-- login/page.tsx
+    |   |-- (dashboard)/
+    |   |   |-- error.tsx
+    |   |   |-- layout.tsx
+    |   |   |-- page.tsx
+    |   |   |-- autorizaciones/page.tsx
+    |   |   |-- bitacora/page.tsx
+    |   |   |-- notificaciones/page.tsx
+    |   |   |-- preferencias/page.tsx
+    |   |   |-- proyectos/page.tsx
+    |   |   +-- tareas/{page.tsx, [id]/page.tsx}
+    |   +-- api/
+    |       |-- auth/{login,logout,me}/route.ts
+    |       |-- bitacora/route.ts
+    |       |-- calendario/export/route.ts
+    |       |-- dashboard/metricas/route.ts
+    |       |-- documentos/versiones/[versionId]/{descarga,vigente}/route.ts
+    |       |-- health/route.ts
+    |       |-- notificaciones/{route.ts, simular-tiempo/route.ts}
+    |       |-- proyectos/route.ts
+    |       |-- solicitudes/{route.ts, [id]/resolver/route.ts}
+    |       +-- tareas/{route.ts, [id]/route.ts, [id]/documentos/route.ts,
+    |           [id]/documentos/verificar-hash/route.ts}
+    |-- components/
+    |   |-- autorizaciones/{AutorizacionesClient,ResolverSolicitudModal,
+    |   |   SolicitudEstadoBadge,SolicitudFormModal}.tsx
+    |   |-- bitacora/BitacoraClient.tsx
+    |   |-- documentos/{DocumentosTareaPanel,SubirVersionModal}.tsx
+    |   |-- layout/{AppShell,RoleBadge}.tsx
+    |   |-- notificaciones/{BandejaSimuladaTable,NotificacionesClient}.tsx
+    |   |-- preferences/{PreferencesProvider,PreferenciasClient,UserAvatar}.tsx
+    |   |-- proyectos/ProyectosClient.tsx
+    |   |-- session/SessionInactivityGuard.tsx
+    |   +-- tareas/{AvanceOperativoForm,CrearTareaModal,
+    |       EditarTareaGerenciaModal,ExportIcsButton,
+    |       TareaDetalleClient,TareasListClient}.tsx
+    |-- hooks/
+    |   |-- useIdempotentDraft.ts
+    |   +-- useInactivityTimer.ts
+    +-- lib/
+        |-- backend/{adapter,http,localEngine}.ts
+        |-- crypto/sha256.ts
+        |-- dates/mexicoCity.ts
+        |-- errors/mapRpcError.ts
+        |-- ics/generator.ts
+        |-- offline/client.ts
+        |-- security/{rateLimit,validation}.ts
+        +-- supabase/{client,server,types}.ts
+\end{verbatim}
+
+% ============================================================================
+% 4.1 ARCHIVOS DE CONFIGURACION RAIZ Y SERVICE WORKER
+% ============================================================================
+\subsection{Archivos de Configuración Raíz y Service Worker (9 archivos)}
+
+\fileheader{package.json}{Manifiesto principal de Node.js que define metadatos, scripts de ciclo de vida, dependencias productivas, anulaciones de resolución y herramientas de desarrollo.}
+\textbf{Variables y secciones de configuración:}
+\begin{itemize}
+  \item \code{name} (\code{"oficina-conecta"}), \code{version} (\code{"1.0.0"}), \code{private} (\code{true}), \code{description}: Identificadores institucionales del paquete.
+  \item \code{scripts}: Define 8 comandos ejecutables: \code{dev} (\code{next dev}), \code{build} (\code{next build}), \code{start} (\code{next start}), \code{lint} (\code{next lint}), \code{typecheck} (\code{tsc --noEmit --incremental false}), \code{test} (\code{vitest run}), \code{seed} (\code{tsx scripts/seed-users.ts}) y \code{verify:cp} (\code{tsx scripts/verify-all-cp.ts}).
+  \item \code{dependencies}: \code{@supabase/ssr} (\code{\^{}0.5.2}), \code{@supabase/supabase-js} (\code{\^{}2.49.1}), \code{lucide-react} (\code{\^{}0.475.0}), \code{next} (\code{\^{}14.2.35}), \code{react} (\code{\^{}18.3.1}) y \code{react-dom} (\code{\^{}18.3.1}).
+  \item \code{overrides}: Fija \code{postcss} en \code{\^{}8.5.33} para garantizar resolución consistente de CSS en subdependencias.
+  \item \code{devDependencies}: \code{@types/node}, \code{@types/react}, \code{@types/react-dom}, \code{autoprefixer}, \code{postcss}, \code{tailwindcss}, \code{tsx}, \code{typescript} (\code{\^{}5.7.3}) y \code{vitest} (\code{\^{}3.0.7}).
+\end{itemize}
+
+\fileheader{next.config.mjs}{Configuración de Next.js 14 que endurece la seguridad HTTP mediante cabeceras CSP, HSTS, anti-clickjacking y control de caché para la API y el Service Worker.}
+\textbf{Constantes y variables:}
+\begin{itemize}
+  \item \code{isProd}: Booleano evaluado como \code{process.env.NODE\_ENV === 'production'}; determina si se excluye \code{'unsafe-eval'} de la directiva \code{script-src}.
+  \item \code{cspDirectives}: Cadena resultante de unir con \code{'; '} las 11 directivas de Content Security Policy: \code{default-src 'self'}, \code{script-src}, \code{style-src}, \code{img-src 'self' data: blob:}, \code{font-src 'self' data:}, \code{connect-src 'self' https://*.supabase.co wss://*.supabase.co}, \code{worker-src 'self'} (habilita el registro del Service Worker), \code{frame-ancestors 'none'}, \code{object-src 'none'}, \code{base-uri 'self'} y \code{form-action 'self'}.
+  \item \code{nextConfig}: Objeto exportado por defecto con \code{reactStrictMode: true}, \code{poweredByHeader: false} (oculta cabecera \code{X-Powered-By}), \code{productionBrowserSourceMaps: false} (evita exposición de mapas fuente) e \code{images: \{ unoptimized: true \}}.
+\end{itemize}
+\textbf{Funciones:}
+\begin{itemize}
+  \item \code{async headers()}: Retorna 3 reglas de cabeceras HTTP: (1) \code{/(.*)} inyecta \code{Content-Security-Policy}, \code{X-Frame-Options: DENY}, \code{X-Content-Type-Options: nosniff}, \code{Referrer-Policy: strict-origin-when-cross-origin}, \code{Permissions-Policy} (bloqueando cámara, micrófono, geolocalización, pagos y USB) y \code{Strict-Transport-Security} (2 años con \code{includeSubDomains; preload}); (2) \code{/api/(.*)} fuerza \code{Cache-Control: no-store, max-age=0}; (3) \code{/sw.js} impone \code{Cache-Control: no-cache, no-store, must-revalidate} y \code{Service-Worker-Allowed: /}.
+\end{itemize}
+
+\fileheader{tsconfig.json}{Configuración del compilador TypeScript en modo estricto con resolución de módulos para Next.js App Router y alias de rutas.}
+\textbf{Opciones clave (\code{compilerOptions}):}
+\begin{itemize}
+  \item \code{target}: \code{"ES2022"}; \code{lib}: \code{["dom", "dom.iterable", "esnext"]}; \code{allowJs}: \code{false} (impide archivos JS no tipados en el árbol TS).
+  \item \code{strict}: \code{true} y \code{noUncheckedIndexedAccess}: \code{true} (obliga a comprobar accesos por índice en arreglos y diccionarios).
+  \item \code{noEmit}: \code{true}, \code{esModuleInterop}: \code{true}, \code{module}: \code{"esnext"}, \code{moduleResolution}: \code{"bundler"}, \code{resolveJsonModule}: \code{true}, \code{isolatedModules}: \code{true}, \code{jsx}: \code{"preserve"}, \code{incremental}: \code{true}, \code{skipLibCheck}: \code{true}.
+  \item \code{plugins}: Registra el plugin oficial \code{\{ "name": "next" \}}.
+  \item \code{paths}: Define el alias \code{"@/*": ["./src/*"]} usado en toda la aplicación y en pruebas.
+  \item \code{include} / \code{exclude}: Incluye \code{next-env.d.ts}, \code{**/*.ts}, \code{**/*.tsx}, \code{.next/types/**/*.ts} y excluye \code{node\_modules} y \code{.next}.
+\end{itemize}
+
+\fileheader{tailwind.config.ts}{Configuración de Tailwind CSS 3.4 que define las rutas escaneadas para purga de clases y la paleta cromática institucional.}
+\textbf{Constantes y propiedades:}
+\begin{itemize}
+  \item \code{config} (tipo \code{Config}): Define \code{content} apuntando a \code{src/pages/**}, \code{src/components/**} y \code{src/app/**}; en \code{theme.extend.colors.brand} declara los tokens \code{50} (\code{\#eef6ff}), \code{100} (\code{\#d9ebff}), \code{500} (\code{\#1d6ce0}), \code{600} (\code{\#1554b8}), \code{700} (\code{\#124294}) y \code{900} (\code{\#0c2757}); \code{plugins} se mantiene vacío (\code{[]}).
+\end{itemize}
+
+\fileheader{postcss.config.mjs}{Configuración de PostCSS para el pipeline de compilación de estilos de Next.js.}
+\textbf{Constantes:}
+\begin{itemize}
+  \item \code{config}: Exporta por defecto el objeto \code{\{ plugins: \{ tailwindcss: \{\}, autoprefixer: \{\} \} \}} para compilar utilidades Tailwind y añadir prefijos de compatibilidad entre navegadores.
+\end{itemize}
+
+\fileheader{vitest.config.ts}{Configuración del corredor de pruebas unitarias Vitest.}
+\textbf{Funciones y propiedades:}
+\begin{itemize}
+  \item \code{defineConfig(...)}: Establece \code{test.environment = 'node'} (para ejecutar directamente el motor transaccional local, generador \code{.ics} y utilidades de seguridad sobre Node.js) y \code{resolve.alias['@']} resuelto con \code{path.resolve(\_\_dirname, './src')} para equiparar el alias de \code{tsconfig.json}.
+\end{itemize}
+
+\fileheader{.env.example}{Plantilla versionada de variables de entorno para configurar la conexión con Supabase o activar el Motor Local Transaccional.}
+\textbf{Variables de entorno:}
+\begin{itemize}
+  \item \code{NEXT\_PUBLIC\_SUPABASE\_URL}: URL pública del proyecto Supabase.
+  \item \code{NEXT\_PUBLIC\_SUPABASE\_ANON\_KEY}: Llave pública anónima usada junto con RLS para clientes SSR y navegador.
+  \item \code{SUPABASE\_SERVICE\_ROLE\_KEY}: Llave privilegiada exclusiva de servidor empleada por \code{scripts/seed-users.ts} y operaciones administrativas puntuales. Cuando las dos primeras variables permanecen vacías, la aplicación opera automáticamente sobre el Motor Local Transaccional.
+\end{itemize}
+
+\fileheader{.gitignore}{Especificación de archivos excluidos del control de versiones Git para proteger credenciales y datos temporales de ejecución.}
+\textbf{Bloques de exclusión:}
+\begin{itemize}
+  \item Dependencias y artefactos de compilación: \code{node\_modules/}, \code{.next/}, \code{out/}, \code{build/}, \code{dist/}, \code{*.tsbuildinfo}, \code{next-env.d.ts}.
+  \item Secretos y entorno: \code{.env}, \code{.env*.local}, \code{.env*}, permitiendo explícitamente \code{!.env.example}.
+  \item Persistencia local del motor offline/dev: \code{.oficina-conecta-local-db.json}, \code{.oficina-conecta-storage/}, archivos \code{*.sqlite}/\code{*.db}, \code{.supabase/} y \code{.vercel}.
+  \item Cobertura, logs, IDEs y metadatos de sistema operativo (\code{coverage/}, \code{*.log}, \code{.vscode/*}, \code{.DS\_Store}, \code{Thumbs.db}).
+\end{itemize}
+
+\fileheader{public/sw.js}{Service Worker de resiliencia sin conexión encargado de cachear activos estáticos y vistas HTML autenticadas visitadas, servir un fallback elegante 503 cuando no hay red y purgar cachés de usuario al cerrar sesión.}
+\textbf{Constantes globales:}
+\begin{itemize}
+  \item \code{STATIC\_CACHE = 'oc-static-v1'}: Nombre del almacén Cache API para bundles inmutables \code{/\_next/static/*} y la página pública \code{/login}.
+  \item \code{PAGE\_CACHE = 'oc-pages-v1'}: Nombre del almacén Cache API para vistas HTML autenticadas visitadas durante la sesión activa (se purga al cerrar sesión o expirar).
+  \item \code{ALLOWED\_CACHES = [STATIC\_CACHE, PAGE\_CACHE]}: Lista blanca usada durante \code{activate} para depurar versiones obsoletas de caché.
+\end{itemize}
+\textbf{Funciones auxiliares:}
+\begin{itemize}
+  \item \code{buildOfflineFallbackResponse()}: Construye una plantilla HTML autocontenida en la variable \code{html} (con estilos embebidos, aviso de modo sin conexión y botón \code{window.location.reload()}) y devuelve un \code{Response} con código HTTP \code{503}, \code{Content-Type: text/html; charset=utf-8} y \code{Cache-Control: no-store}.
+  \item \code{isCacheableHtmlResponse(res)}: Verifica que \code{res} exista, sea \code{res.ok}, tenga \code{res.type === 'basic'}, no sea redirigida (\code{!res.redirected}) y su cabecera \code{content-type} (variable \code{contentType}) incluya \code{'text/html'}.
+  \item \code{getNormalizedCacheKey(urlString)}: Parsea \code{urlString} en \code{parsed} respecto a \code{self.location.origin} y retorna \code{origin + pathname + search} eliminando fragmentos hash.
+  \item \code{async cacheAssetIfMissing(staticCache, assetUrl)}: Valida en \code{parsed} que el recurso pertenezca al mismo origen y empiece con \code{/\_next/static/}; construye \code{cacheKey}, comprueba \code{existing} con \code{staticCache.match}, y si falta ejecuta \code{fetch} con \code{credentials: 'same-origin'} almacenando \code{res.clone()}.
+  \item \code{async handleCachePageAndAssets(payload)}: Extrae \code{rawUrl} y el arreglo \code{assets}, abre \code{staticCache} y precarga todos los activos en paralelo; si \code{rawUrl} pertenece al mismo origen y no es \code{/api/}, obtiene el HTML fresco (\code{cache: 'no-store'}), valida con \code{isCacheableHtmlResponse} y lo guarda en \code{targetCacheName} (\code{STATIC\_CACHE} para \code{/login} o \code{PAGE\_CACHE} para vistas del dashboard).
+\end{itemize}
+\textbf{Manejadores de eventos (\code{self.addEventListener}):}
+\begin{itemize}
+  \item \code{install}: Ejecuta \code{self.skipWaiting()} dentro de \code{event.waitUntil} para activar inmediatamente el worker.
+  \item \code{activate}: Recorre \code{caches.keys()}, elimina cualquier clave fuera de \code{ALLOWED\_CACHES} y reclama el control de pestañas con \code{self.clients.claim()}.
+  \item \code{message}: Lee \code{data = event.data}; atiende \code{type === 'CACHE\_PAGE\_AND\_ASSETS'} llamando a \code{handleCachePageAndAssets(data)} y \code{type === 'CLEAR\_USER\_CACHE'} borrando \code{PAGE\_CACHE}.
+  \item \code{fetch}: Ignora métodos distintos a \code{GET}, orígenes externos, rutas \code{/api/*} y solicitudes internas de React Server Components (\code{RSC === '1'} o parámetro \code{\_rsc}). Para \code{/\_next/static/*} aplica estrategia \emph{Cache-First} contra \code{STATIC\_CACHE}. Para navegaciones (\code{request.mode === 'navigate'}) aplica \emph{Network-First} actualizando el caché y, ante fallo de red (\code{.catch}), intenta devolver \code{exactMatch}, \code{loginBaseMatch} o \code{fallbackMatch}; si ninguno existe, retorna \code{buildOfflineFallbackResponse()}.
+\end{itemize}
+
+% ============================================================================
+% 4.2 MIGRACIONES SQL DE BASE DE DATOS Y SCRIPTS CLI
+% ============================================================================
+\subsection{Migraciones SQL de Base de Datos y Scripts CLI (6 archivos)}
+
+\fileheader{supabase/migrations/0001\_schema\_y\_restricciones.sql}{Migración fundacional de PostgreSQL 15 que crea la extensión \code{pgcrypto}, las secuencias de folios, las 11 tablas del esquema, llaves foráneas compuestas con \code{sede\_id}, restricciones \code{CHECK}/\code{UNIQUE}, índices y triggers \emph{append-only}.}
+\textbf{Extensión y secuencias:}
+\begin{itemize}
+  \item \code{pgcrypto}: Habilita generación de UUIDs (\code{gen\_random\_uuid()}).
+  \item \code{public.seq\_folio\_tarea} (\code{START 1}) y \code{public.seq\_folio\_solicitud} (\code{START 1}): Secuencias monotónicas para folios \code{TAR-<SEDE>-NNN} y \code{AUT-<YYYY>-NNN}.
+\end{itemize}
+\textbf{Tablas y columnas principales:}
+\begin{itemize}
+  \item \code{public.configuracion\_pruebas}: Columnas \code{clave} (\code{TEXT PK}), \code{valor} (\code{BOOLEAN}), \code{actualizado\_en} (\code{TIMESTAMPTZ}). Revoca todos los privilegios a \code{PUBLIC, anon, authenticated} e inserta \code{permitir\_fallo\_bitacora\_cp002 = TRUE}.
+  \item \code{public.sedes}: \code{id} (\code{TEXT PK}, \code{CHECK IN ('CDMX','OAXACA','PUEBLA')}), \code{codigo\_corto} (\code{UNIQUE}, \code{CHECK IN ('CDMX','OAX','PUE')}), \code{nombre} (\code{UNIQUE}), \code{creado\_en}.
+  \item \code{public.departamentos}: \code{id} (\code{UUID PK}), \code{sede\_id} (\code{FK sedes}), \code{nombre}, \code{creado\_en}; restricciones \code{uq\_departamentos\_sede\_nombre (sede\_id, nombre)} y \code{uq\_departamentos\_id\_sede (id, sede\_id)}.
+  \item \code{public.perfiles\_usuario}: \code{id} (\code{UUID PK FK auth.users ON DELETE CASCADE}), \code{nombre\_completo}, \code{correo} (\code{UNIQUE}), \code{rol} (\code{OP}/\code{GS}/\code{DN}), \code{sede\_id}, \code{departamento\_id}, \code{activo}, \code{creado\_en}. Incluye \code{chk\_perfil\_rol\_sede} (\code{DN} sin sede/depto; \code{OP}/\code{GS} con sede obligatoria), \code{fk\_perfil\_depto\_misma\_sede} y \code{uq\_perfil\_id\_sede}.
+  \item \code{public.proyectos}: \code{id}, \code{sede\_id}, \code{departamento\_id}, \code{nombre}, \code{descripcion}, \code{fecha\_fin\_proyecto} (\code{DATE}), \code{estado} (\code{ACTIVO}/\code{COMPLETADO}/\code{CANCELADO}), \code{creado\_por}, \code{creado\_en}, \code{actualizado\_en}; \code{fk\_proyecto\_depto\_misma\_sede}, \code{uq\_proyecto\_id\_sede} e índice \code{idx\_proyectos\_sede}.
+  \item \code{public.tareas}: \code{id}, \code{folio} (\code{UNIQUE}), \code{sede\_id}, \code{proyecto\_id}, \code{departamento\_id}, \code{responsable\_id}, \code{titulo}, \code{alcance}, \code{fecha\_limite} (\code{TIMESTAMPTZ}), \code{estado} (\code{ASIGNADA}/\code{EN\_PROCESO}/\code{COMPLETADA}/\code{CANCELADA}), \code{porcentaje\_avance} (\code{0..100}), \code{sequence\_ics} ($\ge 0$), \code{creado\_por}, \code{creado\_en}, \code{actualizado\_en}. Aplica FKs compuestas \code{fk\_tarea\_proyecto\_sede}, \code{fk\_tarea\_depto\_sede} y \code{fk\_tarea\_responsable\_sede}, además de 4 índices (\code{idx\_tareas\_sede\_estado}, \code{idx\_tareas\_responsable}, \code{idx\_tareas\_proyecto}, \code{idx\_tareas\_fecha\_limite}).
+  \item \code{public.solicitudes\_autorizacion}: \code{id}, \code{folio} (\code{UNIQUE}), \code{tarea\_id}, \code{sede\_id}, \code{solicitante\_id}, \code{idempotency\_key} (\code{UUID}), \code{tipo} (\code{PRORROGA\_FECHA}/\code{CAMBIO\_ALCANCE}), \code{fecha\_referencia}, \code{alcance\_referencia}, \code{fecha\_propuesta}, \code{alcance\_propuesto}, \code{dias\_naturales\_solicitados}, \code{cambio\_solicitado}, \code{motivo\_solicitud}, \code{rol\_resolver} (\code{GS}/\code{DN}), \code{estado}, \code{motivo\_invalidacion}, \code{invalidada\_en}, \code{creado\_en}, \code{actualizado\_en}. Restricciones: \code{uq\_solicitud\_idempotencia (solicitante\_id, idempotency\_key)}, \code{fk\_solicitud\_tarea\_sede}, \code{chk\_solicitud\_payload\_por\_tipo} y \code{chk\_solicitud\_motivo\_invalidacion}.
+  \item \code{public.bitacora\_autorizaciones}: \code{id}, \code{solicitud\_id} (\code{UNIQUE}), \code{tarea\_id}, \code{sede\_id}, \code{usuario\_resolutor\_id}, \code{resolutor\_nombre\_snapshot}, \code{resolutor\_rol\_snapshot}, \code{idempotency\_key} (\code{UNIQUE}), \code{dictamen}, \code{motivo\_resolucion}, \code{valor\_anterior}, \code{valor\_nuevo}, \code{resuelto\_en}. Sin columna de dirección IP. Revoca \code{INSERT, UPDATE, DELETE, TRUNCATE} a \code{PUBLIC, anon, authenticated} y otorga solo \code{SELECT}.
+  \item \code{public.documentos\_tarea}: \code{id}, \code{tarea\_id}, \code{sede\_id}, \code{nombre\_documento}, \code{creado\_por}, \code{creado\_en}; unicidades \code{uq\_doc\_tarea\_nombre} y \code{uq\_doc\_id\_sede}.
+  \item \code{public.documento\_versiones}: \code{id}, \code{documento\_id}, \code{sede\_id}, \code{numero\_version} ($\ge 1$), \code{etiqueta} (columna generada \code{'v' || numero\_version::text}), \code{archivo\_path}, \code{nombre\_original}, \code{mime\_type}, \code{tamano\_bytes} (\code{1..52428800}), \code{hash\_sha256} (regex 64 hex), \code{hash\_duplicado\_en\_documento}, \code{autor\_id}, \code{descripcion\_cambio}, \code{es\_vigente}, \code{designada\_por}, \code{designada\_en}, \code{creado\_en}. Índice único parcial \code{uq\_documento\_unica\_version\_vigente} (\code{WHERE es\_vigente = TRUE}) e índice \code{idx\_versiones\_doc\_hash}.
+  \item \code{public.correos\_simulados}: \code{id}, \code{clave\_evento} (\code{UNIQUE}), \code{sede\_id}, \code{destinatario\_usuario\_id}, \code{destinatario}, \code{motivo\_aviso}, \code{es\_urgente\_menor\_24h}, \code{combina\_recordatorio} (\code{48H}/\code{24H}), \code{tarea\_id}, \code{solicitud\_id}, \code{asunto}, \code{contenido}, \code{fecha\_hora\_prevista}, \code{emitido\_en}, \code{es\_simulado} (\code{CHECK TRUE}), \code{estado} (\code{EMITIDO}/\code{PROGRAMADO}/\code{CANCELADO}), \code{creado\_en}.
+\end{itemize}
+\textbf{Funciones y triggers:}
+\begin{itemize}
+  \item \code{public.fn\_bloquear\_mutacion\_bitacora()} + trigger \code{trg\_bloquear\_mutacion\_bitacora} (\code{BEFORE UPDATE OR DELETE OR TRUNCATE FOR EACH STATEMENT}): Lanza excepción \code{ERR-005} con \code{ERRCODE = '42501'} citando la variable de sistema \code{TG\_OP}.
+  \item \code{public.fn\_cp002\_fallo\_simulado\_bitacora()} + trigger \code{trg\_cp002\_fallo\_simulado\_bitacora} (\code{BEFORE INSERT FOR EACH ROW}): Comprueba \code{current\_setting('app.simular\_fallo\_bitacora', true) = 'true'} y, si está activo, lanza \code{ERRCODE = 'P0005'} provocando \code{ROLLBACK} total; en otro caso retorna \code{NEW}.
+\end{itemize}
+
+\fileheader{supabase/migrations/0002\_rls\_y\_storage.sql}{Habilita Row Level Security (RLS) en las 10 tablas de dominio, define helpers de identidad y configura el bucket privado \code{documentos-tareas} en Supabase Storage.}
+\textbf{Funciones auxiliares SQL:}
+\begin{itemize}
+  \item \code{public.auth\_rol()}: Función \code{STABLE SECURITY DEFINER} que consulta \code{rol} en \code{perfiles\_usuario} para \code{id = auth.uid() AND activo = TRUE}.
+  \item \code{public.auth\_sede\_id()}: Función \code{STABLE SECURITY DEFINER} que retorna \code{sede\_id} del usuario autenticado activo. Ambas tienen \code{REVOKE ALL FROM PUBLIC} y \code{GRANT EXECUTE TO authenticated}.
+\end{itemize}
+\textbf{Permisos y políticas RLS:}
+\begin{itemize}
+  \item Activa \code{ENABLE ROW LEVEL SECURITY} en las 10 tablas de dominio; revoca \code{INSERT, UPDATE, DELETE} directos sobre \code{tareas}, \code{solicitudes\_autorizacion}, \code{documentos\_tarea}, \code{documento\_versiones} y \code{correos\_simulados} para forzar toda mutación vía RPC; otorga \code{SELECT} global y \code{INSERT, UPDATE} únicamente en \code{departamentos} y \code{proyectos} para \code{authenticated}.
+  \item Políticas de lectura y escritura: \code{pol\_sedes\_select}, \code{pol\_deptos\_select}, \code{pol\_deptos\_gs\_insert}, \code{pol\_deptos\_gs\_update}, \code{pol\_perfiles\_select}, \code{pol\_proyectos\_select}, \code{pol\_proyectos\_gs\_insert}, \code{pol\_proyectos\_gs\_update}, \code{pol\_tareas\_select}, \code{pol\_solicitudes\_select}, \code{pol\_bitacora\_select}, \code{pol\_docs\_select}, \code{pol\_versiones\_select}, \code{pol\_correos\_select}.
+  \item Storage privado: Inserta el bucket \code{documentos-tareas} (\code{public = FALSE}, \code{file\_size\_limit = 52428800}) y define \code{pol\_storage\_docs\_select} y \code{pol\_storage\_docs\_insert} validando prefijo de carpeta \code{(storage.foldername(name))[1]} (sede) y \code{[2]} (\code{tarea\_id}).
+\end{itemize}
+
+\fileheader{supabase/migrations/0003\_funciones\_rpc.sql}{Implementa los 11 procedimientos almacenados PL/pgSQL (\code{SECURITY DEFINER}) que concentran las reglas transaccionales atómicas, bloqueo anti-deadlock y programación de avisos.}
+\textbf{Funciones PL/pgSQL, parámetros y variables \code{DECLARE}:}
+\begin{itemize}
+  \item \code{\_programar\_avisos\_tarea(p\_tarea\_id, p\_incluir\_asignacion, p\_ahora)}: Variables \code{v\_t} (\code{RECORD}), \code{v\_diff\_sec} (\code{NUMERIC}), \code{v\_fecha\_mx} (\code{TEXT}). Cancela recordatorios \code{PROGRAMADO} previos, calcula la brecha en segundos contra \code{p\_ahora} y aplica los 5 umbrales de \code{RN-006}: $>48\mathrm{h}+60\mathrm{s}$, $=48\mathrm{h}\pm 60\mathrm{s}$ (combina \code{48H}), $(24\mathrm{h}+60\mathrm{s}, 48\mathrm{h})$, $=24\mathrm{h}\pm 60\mathrm{s}$ (combina \code{24H}) y $<24\mathrm{h}$ (aviso urgente sin preventivos). Revocada para \code{PUBLIC, anon, authenticated}.
+  \item \code{crear\_tarea(p\_proyecto\_id, p\_departamento\_id, p\_responsable\_id, p\_titulo, p\_alcance, p\_fecha\_limite)}: Variables \code{v\_actor}, \code{v\_proyecto}, \code{v\_resp}, \code{v\_folio}, \code{v\_tarea\_id}, \code{v\_fecha\_limite\_mx}. Verifica rol \code{GS}, pertenencia a la sede, tope contra \code{fecha\_fin\_proyecto} en \code{America/Mexico\_City}, asigna folio \code{TAR-<COD>-NNN} con \code{sequence\_ics = 0} e invoca \code{\_programar\_avisos\_tarea}.
+  \item \code{actualizar\_avance\_tarea(p\_tarea\_id, p\_estado, p\_porcentaje\_avance)}: Variables \code{v\_actor}, \code{v\_tarea}. Bloquea la tarea con \code{FOR UPDATE}, exige rol \code{OP} y coincidencia de \code{responsable\_id}, impide avanzar tareas \code{CANCELADA}, fuerza \code{100\%} al pasar a \code{COMPLETADA} y cancela recordatorios pendientes.
+  \item \code{actualizar\_tarea\_gerencia(p\_tarea\_id, p\_titulo, p\_fecha\_limite, p\_estado, p\_motivo\_cambio, p\_diferir\_invalidacion\_cp004)}: Variables \code{v\_actor}, \code{v\_tarea}, \code{v\_proyecto}, \code{v\_cambio\_fecha}, \code{v\_invalidadas}, \code{v\_permite\_test}. Valida rol \code{GS} y misma sede, verifica \code{fecha\_fin\_proyecto}, incrementa \code{sequence\_ics} si cambia fecha o estado, invalida solicitudes \code{PENDIENTE\_REVISION} ante cambio de fecha (salvo modo diferido \code{CP-004}) y reprograma avisos.
+  \item \code{crear\_solicitud\_autorizacion(p\_tarea\_id, p\_tipo, p\_motivo\_solicitud, p\_idempotency\_key, p\_fecha\_propuesta, p\_alcance\_propuesto)}: Variables \code{v\_actor}, \code{v\_existente}, \code{v\_tarea}, \code{v\_proyecto}, \code{v\_dest}, \code{v\_dias}, \code{v\_rol\_resolver}, \code{v\_cambio\_texto}, \code{v\_folio}, \code{v\_solicitud\_id}, \code{v\_fecha\_ref\_mx}, \code{v\_fecha\_prop\_mx}. Garantiza repetición idempotente por \code{(solicitante\_id, idempotency\_key)}, calcula días naturales en \code{America/Mexico\_City}, enruta a \code{GS} solo si \code{OP} solicita prórroga $\le 5$ días dentro del proyecto (resto \code{DN}), genera folio \code{AUT-<YYYY>-NNN} y notifica a resolutores.
+  \item \code{resolver\_solicitud\_autorizacion(p\_solicitud\_id, p\_dictamen, p\_motivo\_resolucion, p\_idempotency\_key, p\_simular\_fallo\_bitacora)}: Variables \code{v\_actor}, \code{v\_sol\_meta}, \code{v\_tarea}, \code{v\_sol}, \code{v\_proyecto}, \code{v\_bit}, \code{v\_solicitante}, \code{v\_valor\_anterior}, \code{v\_valor\_nuevo}, \code{v\_bitacora\_id}, \code{v\_permite\_fallo}, \code{v\_motivo\_inval}, \code{v\_fecha\_prop\_mx}. Bloquea en orden fijo \code{tareas} $\rightarrow$ \code{solicitudes\_autorizacion} $\rightarrow$ \code{proyectos}, bloquea auto-aprobación (\code{ERR-003}), resuelve replay idempotente o colisión concurrente (\code{ERR-004 / 409}), detecta desactualización de \code{fecha\_referencia} (\code{CP-004}), amplía \code{fecha\_fin\_proyecto} si \code{DN} aprueba extensión, incrementa \code{sequence\_ics}, activa \code{app.simular\_fallo\_bitacora} cuando procede, inserta atómicamente en \code{bitacora\_autorizaciones}, reprograma avisos y notifica al solicitante.
+  \item \code{verificar\_hash\_documento(p\_tarea\_id, p\_nombre\_documento, p\_hash\_sha256)}: Variables \code{v\_actor}, \code{v\_tarea}, \code{v\_etiqueta}. Comprueba permisos y busca si ya existe el mismo \code{hash\_sha256} dentro del mismo \code{(tarea\_id, nombre\_documento)}.
+  \item \code{registrar\_version\_documento(p\_tarea\_id, p\_nombre\_documento, p\_archivo\_path, p\_nombre\_original, p\_mime\_type, p\_tamano\_bytes, p\_hash\_sha256, p\_descripcion\_cambio)}: Variables \code{v\_actor}, \code{v\_tarea}, \code{v\_doc\_id}, \code{v\_next}, \code{v\_dup}, \code{v\_ver\_id}, \code{v\_etq}. Crea o bloquea el documento lógico, calcula el siguiente \code{numero\_version} consecutivo, marca \code{hash\_duplicado\_en\_documento} y crea la versión con \code{es\_vigente = FALSE}.
+  \item \code{designar\_version\_vigente(p\_version\_id)}: Variables \code{v\_actor}, \code{v\_ver}. Exclusivo de \code{GS} de la misma sede; bloquea el documento padre, apaga la versión vigente previa y marca la elegida con \code{es\_vigente = TRUE}, \code{designada\_por} y \code{designada\_en}.
+  \item \code{evaluar\_recordatorios\_simulados(p\_fecha\_evaluacion)}: Variables \code{v\_actor}, \code{v\_emitidos}, \code{v\_cancelados}. Cancela avisos de tareas terminadas y promueve a \code{EMITIDO} aquellos con \code{fecha\_hora\_prevista <= p\_fecha\_evaluacion} dentro del alcance del actor.
+  \item \code{obtener\_metricas\_dashboard()}: Variables \code{v\_actor}, \code{v\_resumen}. Agrega mediante \code{jsonb\_agg} conteos de tareas totales, pendientes, retrasadas, completadas, avance promedio y solicitudes pendientes por sede. Al final del archivo se revoca \code{PUBLIC} y se otorga \code{EXECUTE} a \code{authenticated} sobre las 10 RPCs públicas.
+\end{itemize}
+
+\fileheader{supabase/migrations/0004\_seed\_piloto.sql}{Siembra idempotente del catálogo cerrado de las 3 sedes piloto y los 6 departamentos iniciales.}
+\textbf{Operaciones SQL:}
+\begin{itemize}
+  \item Inserta en \code{public.sedes} los registros \code{CDMX}, \code{OAXACA} y \code{PUEBLA} con \code{ON CONFLICT (id) DO NOTHING}.
+  \item Inserta en \code{public.departamentos} los 6 departamentos (\emph{Operaciones}, \emph{Infraestructura}, \emph{Logística}, \emph{Supervisión Regional}, \emph{Mantenimiento}, \emph{Redes y Soporte}) con \code{ON CONFLICT (sede\_id, nombre) DO NOTHING}.
+\end{itemize}
+
+\fileheader{scripts/seed-users.ts}{Script CLI idempotente para crear los 8 usuarios piloto en Supabase Auth, sincronizar \code{perfiles\_usuario} y sembrar los 3 proyectos iniciales.}
+\textbf{Constantes exportadas y locales:}
+\begin{itemize}
+  \item \code{DEMO\_PASSWORD}: Contraseña tomada de \code{process.env.DEMO\_USER\_PASSWORD} o \code{'OficinaConecta2026!'}.
+  \item \code{PILOT\_USERS}: Arreglo de 8 objetos con \code{id}, \code{nombre\_completo}, \code{correo}, \code{rol}, \code{sede\_id} y \code{departamento\_nombre} (1 \code{DN}, 3 \code{GS}, 4 \code{OP}).
+  \item \code{isCliEntry}: Detecta si el archivo se ejecuta directamente vía CLI (\code{process.argv[1]?.includes('seed-users')}).
+\end{itemize}
+\textbf{Funciones y variables internas:}
+\begin{itemize}
+  \item \code{async main()}: Lee \code{url} y \code{serviceKey}; instancia \code{admin = createClient(...)}; carga \code{deptos} y define el helper \code{findDeptoId(sedeId, nombre)}. Itera \code{PILOT\_USERS} consultando \code{existingList}, creando cada cuenta faltante con \code{admin.auth.admin.createUser} (\code{email\_confirm: true}) y haciendo \code{upsert} en \code{perfiles\_usuario}. Finalmente recupera \code{perfiles} (\code{carlos}, \code{sofia}, \code{laura}, \code{elena}) e inserta si no existen los proyectos \emph{Modernización Planta Sur}, \emph{Actualización Red Core CDMX} y \emph{Supervisión Logística Istmo}.
+\end{itemize}
+
+\fileheader{scripts/verify-all-cp.ts}{Suite integral ATDD que ejercita el flujo End-to-End y todos los casos de prueba \code{CP-001} a \code{CP-007} sobre una instancia aislada de \code{LocalTransactionalEngine}, generando las evidencias \code{.ics} de \code{CP-006}.}
+\textbf{Funciones y variables clave:}
+\begin{itemize}
+  \item \code{async main()}: Crea un directorio temporal \code{tmpDir} y una instancia \code{engine = new LocalTransactionalEngine(...)}, limpiándolos en bloque \code{finally}. Autentica a los actores \code{dn}, \code{gsPue}, \code{opPue}, \code{opPue2} y \code{gsCdmx}.
+  \item Bloque E2E y \code{CP-006}: Variables \code{proyectoPuebla}, \code{creada}, \code{tareaId}, \code{tareaV0}, \code{icsV0}, \code{cp006Dir}, \code{solE2E}, \code{resE2E}, \code{tareaV1}, \code{icsV1}; guarda \code{tarea\_v0.ics} y \code{tarea\_v1.ics} verificando \code{UID} idéntico y \code{SEQUENCE:0} $\rightarrow$ \code{SEQUENCE:1}.
+  \item Bloque \code{CP-001} y \code{CP-002}: Prueba \code{rechazarMutacionBitacora} (\code{PUT}/\code{PATCH}/\code{DELETE} $\rightarrow$ \code{403}/\code{42501}); dispara dos resoluciones concurrentes (\code{c1}, \code{c2}) verificando una ganadora y una \code{perdedora} con \code{409/ERR-004}; prueba \code{solRollback} con \code{simular\_fallo\_bitacora: true} (\code{failBit}) comprobando \code{ROLLBACK} total contra \code{tareaAntesRollback} y \code{bitAntes}.
+  \item Bloque \code{CP-003}, \code{CP-004} y \code{CP-005}: Verifica idempotencia con \code{uuidK1} (\code{sA}, \code{sB}) y umbrales \code{INACTIVITY\_WARN\_MS}/\code{INACTIVITY\_EXPIRE\_MS}; valida invalidación por desactualización (\code{resDesact}, \code{solInval}); usa el helper \code{mk(h, name)} con \code{nowRef} para probar las 5 tareas \code{r72}, \code{r48}, \code{r36}, \code{r24}, \code{r12}, cancelación al completar y doble evaluación (\code{ev1}, \code{ev2}) con 0 duplicados.
+  \item Bloque \code{CP-007}: Confirma aislamiento estricto (\code{getTareaById} retorna \code{null} para \code{opPue2} y \code{gsCdmx} y rechaza con \code{403} \code{opOtherAdv}, \code{crossSede}, \code{crossSol}, \code{crossDoc}), bloqueo de auto-aprobación (\code{gsSol}, \code{selfApprove} $\rightarrow$ \code{ERR-003}), carga de revisiones \code{doc1}/\code{doc1V2} con mismo \code{fileBytes} (\code{SHA-256} duplicado) y designación de vigencia rechazada a \code{dnVig}/\code{opVig} y aceptada a \code{gsVig}.
+\end{itemize}
+
+% ============================================================================
+% 4.3 LIBRERIAS NUCLEARES Y HOOKS (src/lib y src/hooks)
+% ============================================================================
+\subsection{Librerías Nucleares y Hooks (\code{src/lib/} y \code{src/hooks/}, 15 archivos)}
+
+\fileheader{src/lib/supabase/types.ts}{Catálogo central de tipos de dominio, uniones discriminadas e interfaces TypeScript compartidas por la capa API, el adaptador, el motor local y los componentes UI.}
+\textbf{Tipos de unión exportados:}
+\begin{itemize}
+  \item \code{SedeId} (\code{'CDMX' | 'OAXACA' | 'PUEBLA'}), \code{SedeCodigoCorto} (\code{'CDMX' | 'OAX' | 'PUE'}), \code{RolUsuario} (\code{'OP' | 'GS' | 'DN'}).
+  \item \code{EstadoProyecto} (\code{'ACTIVO' | 'COMPLETADO' | 'CANCELADO'}), \code{EstadoTarea} (\code{'ASIGNADA' | 'EN\_PROCESO' | 'COMPLETADA' | 'CANCELADA'}).
+  \item \code{TipoSolicitud} (\code{'PRORROGA\_FECHA' | 'CAMBIO\_ALCANCE'}), \code{EstadoSolicitud} (\code{'PENDIENTE\_REVISION' | 'APROBADA' | 'RECHAZADA' | 'INVALIDADA\_POR\_DESACTUALIZACION'}), \code{Dictamen} (\code{'APROBADA' | 'RECHAZADA'}).
+  \item \code{MotivoAviso} (\code{'ASIGNACION' | 'SOLICITUD' | 'RESOLUCION' | 'RECORDATORIO\_48H' | 'RECORDATORIO\_24H'}), \code{EstadoAviso} (\code{'EMITIDO' | 'PROGRAMADO' | 'CANCELADO'}), \code{ErrorCode} (\code{'ERR-001'} a \code{'ERR-005'}).
+\end{itemize}
+\textbf{Interfaces exportadas y campos:}
+\begin{itemize}
+  \item \code{Sede}: \code{id}, \code{codigo\_corto}, \code{nombre}, \code{creado\_en}.
+  \item \code{Departamento}: \code{id}, \code{sede\_id}, \code{nombre}, \code{creado\_en}.
+  \item \code{PerfilUsuario}: \code{id}, \code{nombre\_completo}, \code{correo}, \code{rol}, \code{sede\_id}, \code{departamento\_id}, \code{activo}, \code{creado\_en}.
+  \item \code{Proyecto}: \code{id}, \code{sede\_id}, \code{departamento\_id}, \code{nombre}, \code{descripcion}, \code{fecha\_fin\_proyecto}, \code{estado}, \code{creado\_por}, \code{creado\_en}, \code{actualizado\_en}.
+  \item \code{Tarea} y \code{TareaEnriquecida}: Campos base (\code{id}, \code{folio}, \code{sede\_id}, \code{proyecto\_id}, \code{departamento\_id}, \code{responsable\_id}, \code{titulo}, \code{alcance}, \code{fecha\_limite}, \code{estado}, \code{porcentaje\_avance}, \code{sequence\_ics}, \code{creado\_por}, \code{creado\_en}, \code{actualizado\_en}) más los campos de vista (\code{sede\_nombre}, \code{proyecto\_nombre}, \code{proyecto\_fecha\_fin}, \code{departamento\_nombre}, \code{responsable\_nombre}, \code{responsable\_correo}).
+  \item \code{SolicitudAutorizacion} y \code{SolicitudEnriquecida}: Campos de tabla más \code{tarea\_folio}, \code{tarea\_titulo}, \code{tarea\_fecha\_limite\_actual}, \code{proyecto\_nombre}, \code{proyecto\_fecha\_fin}, \code{sede\_nombre}, \code{solicitante\_nombre}, \code{solicitante\_rol} y \code{bitacora?}.
+  \item \code{BitacoraAutorizacion} y \code{BitacoraEnriquecida}: Snapshots inmutables más \code{solicitud\_folio}, \code{solicitud\_tipo}, \code{motivo\_solicitud}, \code{tarea\_folio}, \code{tarea\_titulo} y \code{sede\_nombre}.
+  \item \code{DocumentoTarea}, \code{DocumentoVersion} y \code{DocumentoConVersiones}: Metadatos de entregables, revisiones (\code{etiqueta}, \code{hash\_sha256}, \code{hash\_duplicado\_en\_documento}, \code{es\_vigente}, \code{designada\_por}, \code{designada\_por\_nombre?}) y arreglo \code{versiones}.
+  \item \code{CorreoSimulado}, \code{MetricaSede} y \code{ApiResult<T>}: Estructuras de avisos simulados, indicadores por sede y sobre estándar de respuesta (\code{ok}, \code{http\_status}, \code{error\_code?}, \code{sqlstate?}, \code{message?}, \code{data?}).
+\end{itemize}
+
+\fileheader{src/lib/supabase/client.ts}{Inicializador del cliente Supabase del lado del navegador mediante \code{@supabase/ssr}.}
+\textbf{Funciones y variables:}
+\begin{itemize}
+  \item \code{isSupabaseConfigured()}: Lee \code{url = process.env.NEXT\_PUBLIC\_SUPABASE\_URL} y \code{key = process.env.NEXT\_PUBLIC\_SUPABASE\_ANON\_KEY} y devuelve \code{true} solo si ambas cadenas no están vacías.
+  \item \code{createSupabaseBrowserClient()}: Comprueba \code{url} y \code{key}; retorna \code{null} si faltan o instancia \code{createBrowserClient(url, key)}.
+\end{itemize}
+
+\fileheader{src/lib/supabase/server.ts}{Fábrica de clientes Supabase para Server Components y Route Handlers, con sincronización segura de cookies SSR y cliente privilegiado opcional.}
+\textbf{Funciones y variables:}
+\begin{itemize}
+  \item \code{isSupabaseServerConfigured()}: Verifica presencia no vacía de \code{url} y \code{key}.
+  \item \code{createSupabaseAdminClient()}: Lee \code{url} y \code{serviceRoleKey = process.env.SUPABASE\_SERVICE\_ROLE\_KEY?.trim()}; si existen retorna \code{createClient(url, serviceRoleKey, \{ auth: \{ autoRefreshToken: false, persistSession: false \} \})}, si no retorna \code{null}.
+  \item \code{async createSupabaseServerClient(responseObj?)}: Obtiene \code{cookieStore = await cookies()} y crea \code{createServerClient(url, key, \{ cookies: \{ getAll, setAll \} \})}. El método \code{setAll} escribe en \code{cookieStore} y, si se pasa \code{responseObj} (un \code{NextResponse}), propaga las cookies de sesión también en la respuesta HTTP capturando excepciones en contextos de solo lectura SSR.
+\end{itemize}
+
+\fileheader{src/lib/backend/http.ts}{Utilidades transversales para los Route Handlers: serialización estándar de respuestas, validación de UUID y guardia de autenticación + CSRF.}
+\textbf{Funciones y variables:}
+\begin{itemize}
+  \item \code{jsonFromApiResult(res)}: Transforma un \code{ApiResult} en \code{NextResponse.json} aplanando \code{res.data}, preservando \code{ok}, \code{error\_code}, \code{sqlstate}, \code{message}, \code{status: res.http\_status} y \code{Cache-Control: no-store}.
+  \item \code{invalidUuidResponse(campo = 'identificador')}: Emite \code{HTTP 422} con \code{ERR-002} y \code{Cache-Control: no-store}.
+  \item \code{async requireActor(req?)}: Si recibe \code{req}, invoca \code{verifySameOriginMutation(req)} guardando el resultado en \code{csrf}; si falla devuelve \code{HTTP 403 / ERR-001}. Luego resuelve \code{actor = await getCurrentActor()}; si es \code{null} responde \code{HTTP 401 / ERR-001}; en caso contrario devuelve \code{\{ ok: true, actor \}}.
+\end{itemize}
+
+\fileheader{src/lib/backend/adapter.ts}{Adaptador dual que desacopla toda la aplicación entre Supabase (PostgreSQL + RLS + RPCs + Storage) y el Motor Local Transaccional ACID.}
+\textbf{Constantes y funciones de sesión local HMAC:}
+\begin{itemize}
+  \item \code{LOCAL\_SESSION\_COOKIE = 'oc\_local\_session'}, \code{PROD\_EPHEMERAL\_SECRET} (32 bytes aleatorios en hex por proceso), \code{LOCAL\_SESSION\_MAX\_AGE\_MS = 12 * 60 * 60 * 1000}.
+  \item \code{getSessionSecret()}: Retorna \code{LOCAL\_SESSION\_SECRET} si está configurada; si no, \code{PROD\_EPHEMERAL\_SECRET} en producción o la clave de desarrollo local.
+  \item \code{signLocalSessionToken(userId)}: Codifica \code{\{ sub: userId, iat: Date.now() \}} en \code{base64url} (\code{payload}), calcula firma HMAC-SHA256 (\code{sig}) y devuelve \code{payload.sig}.
+  \item \code{verifyLocalSessionToken(token)}: Separa \code{parts}, recalcula \code{expected}, compara en tiempo constante con \code{crypto.timingSafeEqual(a, b)}, decodifica \code{decoded}, comprueba expiración contra \code{LOCAL\_SESSION\_MAX\_AGE\_MS} y retorna \code{decoded.sub} o \code{null}.
+\end{itemize}
+\textbf{Funciones de operación exportadas:}
+\begin{itemize}
+  \item \code{getBackendMode()}: Devuelve \code{'supabase'} si \code{isSupabaseServerConfigured()} es verdadero, o \code{'local'}.
+  \item \code{getCurrentActor()}, \code{loginWithEmailPassword(email, password, responseObj?)}, \code{logoutSession(responseObj?)}: Gestionan el ciclo de sesión dual (Supabase Auth + verificación de \code{perfiles\_usuario.activo} o cookie HMAC local).
+  \item \code{getCatalogos(actor)}, \code{listProyectos(actor)}, \code{crearDepartamento(actor, nombre)}, \code{crearProyecto(actor, input)}: Consultas y mutaciones de estructura organizacional (en Supabase usan \code{createSupabaseAdminClient() ?? createSupabaseServerClient()} tras validar rol \code{GS} y pertenencia de \code{sede\_id} / departamento).
+  \item \code{listTareas(actor)}, \code{getTareaById(actor, tareaId)}, \code{crearTarea(actor, input)}, \code{actualizarAvanceTarea(actor, tareaId, estado, porcentajeAvance)}, \code{actualizarTareaGerencia(actor, tareaId, input)}: Listado aislado por rol y sede mediante cliente SSR autenticado con RLS y joins de sede/proyecto/depto/responsable, más invocación de RPCs (\code{crear\_tarea}, \code{actualizar\_avance\_tarea}, \code{actualizar\_tarea\_gerencia}). Filtra el flag \code{diferir\_invalidacion\_cp004} con \code{isDemoToolsEnabled()}.
+  \item \code{listSolicitudes(actor)}, \code{crearSolicitudAutorizacion(actor, input)}, \code{resolverSolicitudAutorizacion(actor, input)}: Listado con bitácora anidada e invocación de RPCs de solicitud y resolución atómica (protegiendo \code{simular\_fallo\_bitacora} con \code{isDemoToolsEnabled()}).
+  \item \code{listBitacora(actor, tareaId?)}, \code{rechazarMutacionBitacora(operacion)}: Consulta de bitácora global o por tarea y rechazo estricto \code{ERR-005 / 42501}.
+  \item \code{listDocumentosTarea(actor, tareaId)}, \code{verificarHashDocumento(...)}, \code{registrarVersionDocumento(actor, input)}, \code{designarVersionVigente(actor, versionId)}, \code{getArchivoVersion(actor, versionId)}: Control documental; al cargar en Supabase valida \code{canUpload}, sanea \code{safeName}, calcula \code{storagePath} y \code{hash} SHA-256, sube al bucket \code{documentos-tareas}, llama al RPC y hace limpieza en Storage si el RPC falla. Para descargas genera Signed URL con expiración de 60 segundos.
+  \item \code{listCorreosSimulados(actor)}, \code{evaluarRecordatoriosSimulados(actor, fechaEvaluacionIso?)}, \code{obtenerMetricasDashboard(actor)}, \code{filterTasksByQuery(tareas, params)}: Bandeja simulada, métricas agregadas y filtrado puro de tareas por \code{sede\_id}, \code{proyecto\_id} y \code{tarea\_id}.
+\end{itemize}
+
+\fileheader{src/lib/backend/localEngine.ts}{Motor transaccional ACID local respaldado por archivo JSON y sistema de archivos, que replica fielmente las invariantes SQL, RBAC, concurrencia, rollback y reglas \code{RN-001}..\code{RN-006}.}
+\textbf{Interfaz, constantes y función semilla:}
+\begin{itemize}
+  \item \code{LocalDatabaseState}: Estructura persistida con los arreglos \code{sedes}, \code{departamentos}, \code{perfiles}, \code{proyectos}, \code{tareas}, \code{solicitudes}, \code{bitacora}, \code{documentos}, \code{versiones}, \code{correos}, los contadores \code{seqTarea}, \code{seqSolicitud} y el booleano \code{permitirFalloCp002}.
+  \item \code{DEFAULT\_DB\_FILE} (\code{.oficina-conecta-local-db.json}), \code{DEFAULT\_STORAGE\_DIR} (\code{.oficina-conecta-storage}), \code{LOCAL\_DEMO\_PASSWORD} (\code{process.env.DEMO\_USER\_PASSWORD ?? 'OficinaConecta2026!'}).
+  \item \code{createInitialState()}: Genera el estado determinístico inicial con \code{nowIso = '2026-11-05T15:00:00.000Z'}, 3 sedes, 6 departamentos, 8 usuarios piloto, 3 proyectos, 3 tareas (\code{TAR-PUE-014}, \code{TAR-CDMX-001}, \code{TAR-OAX-001}) y 3 correos iniciales de \code{TAR-PUE-014}.
+\end{itemize}
+\textbf{Clase \code{LocalTransactionalEngine}:}
+\begin{itemize}
+  \item \textbf{Propiedades privadas:} \code{dbFilePath}, \code{storageDir} y \code{lockQueue: Promise<void>} (cola mutex FIFO que serializa todas las escrituras concurrentes).
+  \item \textbf{Métodos privados:} \code{withWriteLock<T>(fn)} (adquiere mutex, carga \code{db}, clona \code{snapshot = structuredClone(db)}, ejecuta \code{fn(db)}, persiste con \code{saveState} o ejecuta \code{ROLLBACK} restaurando \code{snapshot} si ocurre excepción), \code{loadState()}, \code{saveState(state)}, \code{enrichTask(db, t)} y \code{programarAvisosTareaInternal(db, tareaId, incluirAsignacion, ahora)} (con helper \code{pushCorreo} idempotente por \code{clave\_evento} y cálculo de los 5 umbrales de \code{RN-006}).
+  \item \textbf{Métodos públicos:} \code{resetForTests()}, \code{getPerfilById(userId)}, \code{authenticate(email, password)}, \code{getCatalogos(actor)}, \code{listProyectos(actor)}, \code{crearDepartamento(actor, nombre)}, \code{crearProyecto(actor, input)}, \code{listTareas(actor)}, \code{getTareaById(actor, tareaId)}, \code{crearTarea(actor, input)}, \code{actualizarAvanceTarea(actor, tareaId, estado, porcentajeAvance)}, \code{actualizarTareaGerencia(actor, tareaId, input)}, \code{listSolicitudes(actor)}, \code{crearSolicitudAutorizacion(actor, input)}, \code{resolverSolicitudAutorizacion(actor, input)}, \code{listBitacora(actor, tareaId?)}, \code{rechazarMutacionBitacora(operacion)}, \code{listDocumentosTarea(actor, tareaId)}, \code{verificarHashDocumento(...)}, \code{registrarVersionDocumento(actor, input)}, \code{designarVersionVigente(actor, versionId)}, \code{getArchivoVersion(actor, versionId)}, \code{listCorreosSimulados(actor)}, \code{evaluarRecordatoriosSimulados(actor, fechaEvaluacionIso?)} y \code{obtenerMetricasDashboard(actor)}. Todos los métodos de lectura y escritura aplican aislamiento estricto por sede y responsable.
+  \item \textbf{Singleton:} \code{globalForEngine} sobre \code{globalThis} y \code{getLocalEngine()} para reutilizar la misma cola mutex entre recargas HMR en desarrollo.
+\end{itemize}
+
+\fileheader{src/lib/offline/client.ts}{Utilidades del lado del cliente para detección de pérdida de red, sondeo de salud del servidor, control de borradores sucios y mensajería con el Service Worker.}
+\textbf{Constantes exportadas:}
+\begin{itemize}
+  \item \code{OFFLINE\_ERROR\_MESSAGE}: Mensaje estándar mostrado cuando falla una mutación sin conexión.
+  \item \code{OFFLINE\_NAV\_BLOCKED\_MESSAGE}: Aviso emitido al impedir navegación a rutas no cacheadas mientras se está sin conexión.
+\end{itemize}
+\textbf{Funciones exportadas y variables:}
+\begin{itemize}
+  \item \code{isNetworkError(err)}: Comprueba \code{navigator.onLine === false}, \code{err instanceof TypeError} o coincidencias en minúsculas (\code{msg}) de errores de red del navegador (\code{failed to fetch}, \code{networkerror}, \code{load failed}, \code{internet\_disconnected}, \code{network request failed}).
+  \item \code{hasDirtyLocalDrafts()}: Itera \code{sessionStorage}, inspecciona claves que empiezan con \code{'oc\_draft\_'}, parsea el JSON (\code{parsed}) y retorna \code{true} si alguna tiene \code{dirty === true}.
+  \item \code{registerOfflineServiceWorker()}: Registra \code{/sw.js} con \code{scope: '/'} cuando el navegador soporta \code{serviceWorker}.
+  \item \code{cacheCurrentPageForOffline(pageUrl?)}: Espera \code{navigator.serviceWorker.ready}, recolecta en \code{assetSet} las URLs locales bajo \code{/\_next/static/} de \code{script[src]} y \code{link[rel="stylesheet"][href]} presentes en el DOM y envía el mensaje \code{CACHE\_PAGE\_AND\_ASSETS} al worker activo.
+  \item \code{clearOfflineUserCache()}: Envía \code{CLEAR\_USER\_CACHE} al Service Worker y además ejecuta \code{caches.delete('oc-pages-v1')} directamente en \code{CacheStorage}.
+  \item \code{probeServerConnection()}: Verifica \code{navigator.onLine}, configura \code{AbortController} con temporizador \code{timeoutId} de 4000 ms y ejecuta \code{fetch('/api/health', \{ method: 'HEAD', cache: 'no-store' \})}, devolviendo \code{res.ok} o \code{false}.
+\end{itemize}
+
+\fileheader{src/lib/security/validation.ts}{Biblioteca de endurecimiento de seguridad para validación de UUIDs, límites de longitud, saneamiento de avatares, filtro de carga documental y defensa CSRF.}
+\textbf{Constantes internas:}
+\begin{itemize}
+  \item \code{UUID\_REGEX} (formato RFC 4122) y \code{SAFE\_AVATAR\_DATA\_URL\_REGEX} (permite únicamente \code{data:image/(png|jpeg|jpg|webp);base64,...}).
+  \item \code{BLOCKED\_EXTENSIONS} (\code{Set} de 28 extensiones riesgosas como \code{.html}, \code{.svg}, \code{.js}, \code{.exe}, \code{.ps1}, \code{.php}) y \code{BLOCKED\_MIME\_TYPES} (\code{Set} de 9 tipos peligrosos como \code{text/html}, \code{image/svg+xml}, \code{application/javascript}).
+  \item \code{MAX\_UPLOAD\_BYTES = 50 * 1024 * 1024} (50 MB) y \code{MUTATION\_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])}.
+\end{itemize}
+\textbf{Funciones exportadas:}
+\begin{itemize}
+  \item \code{isDemoToolsEnabled()}: Retorna \code{true} únicamente si \code{NEXT\_PUBLIC\_ENABLE\_DEMO\_TOOLS === 'true'}.
+  \item \code{isValidUuid(val)}, \code{exceedsMaxLength(val, max)}, \code{isSafeAvatarDataUrl(val)}: Guardias de tipo y formato.
+  \item \code{validateSafeDocumentUpload(file)}: Valida tamaño ($1 \dots 50\,\mathrm{MB}$), nombre $\le 200$ caracteres, extensión (\code{ext} extraída de \code{lowerName}) y tipo MIME base (\code{baseMime}).
+  \item \code{verifySameOriginMutation(req)}: Ignora métodos de solo lectura; rechaza \code{sec-fetch-site === 'cross-site'}, \code{origin === 'null'}, \code{Origin} malformado o diferencia entre \code{originHost} y \code{reqHost} (\code{x-forwarded-host} o \code{host}).
+\end{itemize}
+
+\fileheader{src/lib/security/rateLimit.ts}{Limitador de tasa de ventana deslizante en memoria indexado exclusivamente por cuenta o identificador de actor, sin capturar direcciones IP (\code{RES-002}).}
+\textbf{Variables y funciones:}
+\begin{itemize}
+  \item \code{buckets = new Map<string, number[]>()}: Mapa en memoria que guarda las marcas temporales (\code{ms}) activas por clave.
+  \item \code{evaluateWindow(key, maxRequests, windowMs, recordNow)}: Calcula \code{now} y \code{cutoff = now - windowMs}, filtra \code{active}, determina si excede \code{maxRequests} devolviendo \code{retryAfterSec} a partir de \code{oldest}, o registra \code{now} si \code{recordNow} es verdadero.
+  \item \code{checkLoginRateLimit(email, maxFailures = 6, windowMs = 60\_000)}: Consulta ventana \code{login:<email>} sin registrar intento.
+  \item \code{recordLoginFailure(email, windowMs = 60\_000)} y \code{clearLoginFailures(email)}: Registran un fallo de login o limpian el historial tras acceso exitoso.
+  \item \code{checkActorRateLimit(actorId, action, maxRequests = 40, windowMs = 60\_000)}: Protege endpoints de mutación por clave \code{actor:<action>:<actorId>}.
+\end{itemize}
+
+\fileheader{src/lib/dates/mexicoCity.ts}{Módulo determinístico de conversión, formateo y aritmética de fechas en la zona horaria oficial \code{America/Mexico\_City} (\code{RES-003}).}
+\textbf{Constantes y funciones:}
+\begin{itemize}
+  \item \code{MEXICO\_CITY\_TZ = 'America/Mexico\_City'}, \code{dateFormatterMX} (\code{YYYY-MM-DD}) y \code{dateTimeFormatterMX} (\code{YYYY-MM-DD HH:mm:ss}, 24h) basados en \code{Intl.DateTimeFormat('en-CA')}.
+  \item \code{toMexicoCityDate(isoUtc)}: Extrae la fecha civil \code{YYYY-MM-DD} en horario de Ciudad de México.
+  \item \code{formatMexicoCityDateTime(isoUtc, includeSeconds = false)}: Usa \code{formatToParts}, normaliza la hora \code{'24'} a \code{'00'} y construye la cadena legible (o \code{'Fecha inválida'}).
+  \item \code{toMexicoCityInputValue(isoUtc)}: Convierte a \code{YYYY-MM-DDTHH:mm} para controles HTML \code{datetime-local}.
+  \item \code{mexicoCityLocalToIso(localDateTime)}: Conserva cadenas ya con zona horaria o añade sufijo \code{-06:00} (horario fijo sin cambio de verano en zona centro de México) y convierte a ISO UTC.
+  \item \code{diffNaturalDaysMX(fechaReferenciaIso, fechaPropuestaIso)}: Convierte ambas fechas a días civiles en México (\code{refDateStr}, \code{propDateStr}) y calcula la diferencia exacta en días naturales $\Delta d$ para la regla \code{RN-001}.
+\end{itemize}
+
+\fileheader{src/lib/ics/generator.ts}{Generador de calendarios estándar iCalendar (\code{.ics}) conforme a RFC 5545 con \code{UID} persistente por tarea, \code{SEQUENCE} incremental y plegado UTF-8 a 75 octetos.}
+\textbf{Funciones y variables:}
+\begin{itemize}
+  \item \code{escapeIcsText(value)}: Escapa \code{\textbackslash}, saltos de línea, \code{;} y \code{,} según sección 3.3.11 de RFC 5545.
+  \item \code{formatIcsUtcTimestamp(isoOrDate)}: Formatea una fecha a \code{YYYYMMDDTHHMMSSZ} usando el helper \code{pad}.
+  \item \code{foldIcsLine(line)}: Usa \code{TextEncoder} para medir octetos UTF-8 y parte cualquier línea superior a 75 bytes en \code{chunks} unidos con \code{\textbackslash r\textbackslash n} y espacio inicial de continuación.
+  \item \code{generateIcsCalendar(tareas, now = new Date(), calendarName)}: Construye la cabecera \code{VCALENDAR} en \code{lines} (\code{dtStamp}, \code{X-WR-TIMEZONE:America/Mexico\_City}) y genera un bloque \code{VEVENT} por tarea con \code{uid = tarea-<id>@oficinaconecta.mx}, \code{SEQUENCE}, ventana de 1 hora previa al vencimiento (\code{startDate} a \code{dueDate}), \code{summary}, \code{description} multilínea y \code{status} (\code{CANCELLED} o \code{CONFIRMED}), aplicando \code{foldIcsLine} y terminación CRLF.
+\end{itemize}
+
+\fileheader{src/lib/crypto/sha256.ts}{Cálculo del hash criptográfico \code{SHA-256} en el navegador usando Web Crypto API.}
+\textbf{Funciones y variables:}
+\begin{itemize}
+  \item \code{async computeFileSha256(file)}: Acepta un \code{File} o \code{ArrayBuffer}, obtiene el \code{buffer}, invoca \code{crypto.subtle.digest('SHA-256', buffer)} (\code{digest}), convierte a \code{Uint8Array} (\code{bytes}) y devuelve los 64 caracteres hexadecimales en minúsculas.
+\end{itemize}
+
+\fileheader{src/lib/errors/mapRpcError.ts}{Normalizador de códigos de error de negocio (\code{ERR-001} a \code{ERR-005}) y respuestas JSONB provenientes de los procedimientos PL/pgSQL.}
+\textbf{Constantes y funciones:}
+\begin{itemize}
+  \item \code{STATUS\_BY\_CODE}: Diccionario que asigna \code{ERR-001} $\rightarrow$ 403, \code{ERR-002} $\rightarrow$ 422, \code{ERR-003} $\rightarrow$ 403, \code{ERR-004} $\rightarrow$ 409 y \code{ERR-005} $\rightarrow$ 500.
+  \item \code{resolveHttpStatus(errorCode?, explicitStatus?)}: Prioriza \code{explicitStatus} válido (100--599), luego \code{STATUS\_BY\_CODE} y por defecto 500.
+  \item \code{buildErrorResult(errorCode, message, httpStatus?, extra?)}: Construye un \code{ApiResult} fallido estandarizado.
+  \item \code{normalizeRpcResponse(raw)}: Valida que \code{raw} sea objeto, extrae \code{ok}, \code{errorCode}, \code{httpStatus}, \code{message}, \code{sqlstate} y empaqueta el objeto completo en \code{data}.
+\end{itemize}
+
+\fileheader{src/hooks/useIdempotentDraft.ts}{Hook de React para persistir borradores locales en \code{sessionStorage} con clave \code{idempotencyKey} UUID estable ante cortes de red y reintentos manuales.}
+\textbf{Interfaz y variables internas:}
+\begin{itemize}
+  \item \code{StoredDraftEnvelope<T>}: Estructura guardada con \code{data: T}, \code{idempotencyKey: string}, \code{savedAt: string} y \code{dirty?: boolean}.
+  \item \textbf{Estados:} \code{data}, \code{idempotencyKey}, \code{hasRestoredDraft}, \code{isDirty}, \code{savedAt}.
+  \item \textbf{Referencias:} \code{dataRef} y \code{idempotencyKeyRef} para evitar cierres obsoletos en actualizaciones sucesivas.
+\end{itemize}
+\textbf{Efectos y funciones retornadas:}
+\begin{itemize}
+  \item \code{useEffect([draftKey])}: Al montar recupera el borrador previo de \code{sessionStorage} preservando \code{idempotencyKey} y marcando \code{hasRestoredDraft} solo si \code{dirty !== false}; si no existe crea uno nuevo con \code{crypto.randomUUID()} y \code{dirty: false}.
+  \item \code{updateDraft(updater)}: Actualiza estado y \code{sessionStorage} marcando \code{dirty: true} y conservando exactamente la misma \code{idempotencyKey}.
+  \item \code{clearDraft()}: Elimina la entrada de \code{sessionStorage} y reinicia \code{isDirty}/\code{hasRestoredDraft} tras confirmar \code{HTTP 200/201}.
+  \item \code{regenerateKey()}: Genera una nueva clave UUID manteniendo los datos actuales.
+  \item También retorna las constantes \code{isLocalDraft: true} y \code{draftLabel: 'Borrador local no guardado en servidor'}.
+\end{itemize}
+
+\fileheader{src/hooks/useInactivityTimer.ts}{Hook de monitoreo de inactividad real con advertencia al minuto 13 y expiración automática con purga de borradores al minuto 15, incluso en pestañas ocultas o sin conexión.}
+\textbf{Constantes e interfaces:}
+\begin{itemize}
+  \item \code{INACTIVITY\_WARN\_MS} (780\,000 ms = 13 min), \code{INACTIVITY\_EXPIRE\_MS} (900\,000 ms = 15 min) y \code{LAST\_ACTIVITY\_STORAGE\_KEY = 'oc\_last\_activity\_ms'}.
+  \item \code{UseInactivityTimerOptions} (\code{enabled}, \code{onExpire}) e \code{InactivityTimerState} (\code{showWarningModal}, \code{isExpired}, \code{remainingSeconds}, \code{registerActivity}, \code{simulateElapsedMs}).
+\end{itemize}
+\textbf{Estados, referencias y funciones:}
+\begin{itemize}
+  \item \textbf{Estados y refs:} \code{pathname} (\code{usePathname()}), \code{showWarningModal}, \code{isExpired}, \code{remainingSeconds}, \code{lastActivityRef}, \code{expiredTriggeredRef}, \code{onExpireRef}.
+  \item \code{setLastActivity(timestampMs)}: Actualiza \code{lastActivityRef} y persiste la marca en \code{sessionStorage}.
+  \item \code{evaluateClock()}: Compara \code{Date.now() - stored} cada segundo y al dispararse \code{visibilitychange}/\code{focus}/\code{pageshow}; a los 13 min activa \code{showWarningModal}; a los 15 min marca \code{isExpired}, ejecuta \code{sessionStorage.clear()} y dispara \code{onExpireRef.current()}.
+  \item \code{registerActivity()} y \code{simulateElapsedMs(elapsedMs)}: Renuevan el reloj o adelantan tiempo sintético para la verificación de \code{CP-003}.
+  \item Listeners del efecto principal: \code{handleKeyDown} (solo \code{input}, \code{textarea}, \code{select}, \code{contentEditable}), \code{handleClick} (solo controles interactivos) y cambio de \code{pathname}. Ignora explícitamente \code{scroll}, \code{wheel} y \code{mousemove}.
+\end{itemize}
+
+% ============================================================================
+% 4.4 LAYOUTS, ESTILOS, ERROR BOUNDARIES Y PAGINAS (src/app)
+% ============================================================================
+\subsection{Layouts, Estilos Globales, Error Boundaries y Páginas (\code{src/app/}, 15 archivos)}
+
+\fileheader{src/app/layout.tsx}{Layout raíz del App Router que inyecta la hoja de estilos global, metadatos SEO institucionales y la configuración de viewport móvil.}
+\textbf{Constantes y componente:}
+\begin{itemize}
+  \item \code{metadata} (\code{Metadata}): Define \code{title} y \code{description} institucionales de Oficina Conecta.
+  \item \code{viewport} (\code{Viewport}): Configura \code{width: 'device-width'}, \code{initialScale: 1} y \code{viewportFit: 'cover'} para soporte de áreas seguras en dispositivos móviles.
+  \item \code{RootLayout(\{ children \})}: Renderiza \code{<html lang="es">} y \code{<body className="antialiased">\{children\}</body>}.
+\end{itemize}
+
+\fileheader{src/app/globals.css}{Hoja de estilos global que importa las capas de Tailwind CSS, corrige comportamientos táctiles móviles e implementa los temas oscuros y la densidad de interfaz mediante atributos de datos en \code{<html>}.}
+\textbf{Reglas y selectores clave:}
+\begin{itemize}
+  \item Directivas \code{@tailwind base}, \code{@tailwind components}, \code{@tailwind utilities}, \code{:root \{ color-scheme: light; \}} y prevención de desbordamiento horizontal (\code{overflow-x: clip}, \code{scroll-padding-block-start: 4.25rem}).
+  \item Reglas móviles: \code{@media (max-width: 639px)} fuerza \code{font-size: 16px !important} en inputs/select/textarea para evitar auto-zoom en iOS/Android; \code{@media (pointer: coarse)} garantiza altura mínima táctil de \code{36px} en botones; utilidad \code{.no-scrollbar}.
+  \item Temas oscuros: Selectores bajo \code{html[data-theme="dark"]} (paleta pizarra oscura \code{\#0b1120}/\code{\#111827}) y \code{html[data-theme="midnight"]} (azul corporativo \code{\#071324}/\code{\#0f213c}) que redefinen fondos, tipografía, bordes, controles de formulario y \code{.mobile-bottom-nav}.
+  \item Densidad de lectura: \code{html[data-density="compact"] main} (\code{0.92rem}) y \code{html[data-density="comfortable"] main} (\code{line-height: 1.65}).
+\end{itemize}
+
+\fileheader{src/app/error.tsx}{Error Boundary de nivel raíz que intercepta fallos de renderizado o desconexiones súbitas mostrando recuperación segura sin perder borradores locales.}
+\textbf{Componente, props y variables:}
+\begin{itemize}
+  \item \code{AppErrorBoundary(\{ error, reset \})}: Recibe \code{error} (con \code{digest?}) y \code{reset: () => void}.
+  \item Estado \code{isOnline} (\code{useState(true)}) sincronizado con \code{navigator.onLine} y listeners \code{onOnline}/\code{onOffline} en \code{useEffect}.
+  \item Renderiza icono \code{AlertTriangle} o \code{WifiOff}, muestra \code{error.message} solo cuando hay conexión, botón \emph{Reintentar} (\code{reset()}) y botón \emph{Recargar vista} (\code{window.location.reload()}) deshabilitado mientras \code{!isOnline}.
+\end{itemize}
+
+\fileheader{src/app/global-error.tsx}{Error Boundary de último recurso que reemplaza completamente el árbol \code{<html>/<body>} cuando falla incluso el \code{RootLayout}, usando únicamente estilos en línea para no depender de CSS externo sin conexión.}
+\textbf{Componente y variables:}
+\begin{itemize}
+  \item \code{GlobalError(\{ reset \})}: Mantiene el estado \code{isOnline} y los listeners \code{onOnline}/\code{onOffline}. Renderiza una tarjeta autocontenida con aviso de preservación de \code{sessionStorage} y botones \emph{Reintentar} y \emph{Recargar vista}.
+\end{itemize}
+
+\fileheader{src/app/login/page.tsx}{Pantalla de autenticación responsiva que limpia cachés de sesión previas, registra el Service Worker, muestra banner de inactividad o desconexión y ofrece un menú desplegable de cuentas piloto.}
+\textbf{Constantes y componentes:}
+\begin{itemize}
+  \item \code{TEST\_ACCOUNTS}: Arreglo con los 8 perfiles piloto (\code{correo}, \code{nombre}, \code{rol}, \code{sede}).
+  \item \code{LoginContent()}: Usa \code{router = useRouter()}, \code{searchParams = useSearchParams()} y lee \code{reason = searchParams.get('reason')} (muestra alerta cuando \code{reason === 'timeout'}).
+  \item \textbf{Estados:} \code{email}, \code{password}, \code{showPasswordInput}, \code{showDemoPass}, \code{showAccounts}, \code{loading}, \code{errorMsg}, \code{isOnline}.
+  \item \textbf{Efectos y funciones:} \code{useEffect} invoca \code{clearOfflineUserCache()}, \code{registerOfflineServiceWorker()} y escucha \code{online}/\code{offline}. \code{handleSubmit(e)} bloquea el envío si \code{navigator.onLine === false}, hace \code{POST /api/auth/login} y redirige a \code{'/'} con \code{router.replace('/')} y \code{router.refresh()}.
+  \item \code{LoginPage()}: Envuelve \code{LoginContent} en \code{<Suspense>} para compatibilidad con \code{useSearchParams} en Next.js 14.
+\end{itemize}
+
+\fileheader{src/app/(dashboard)/layout.tsx}{Layout protegido del grupo \code{(dashboard)} que valida la sesión en servidor y envuelve todas las vistas internas en \code{AppShell}.}
+\textbf{Variables y función:}
+\begin{itemize}
+  \item \code{export const dynamic = 'force-dynamic'}: Garantiza evaluación SSR fresca en cada petición.
+  \item \code{DashboardLayout(\{ children \})}: Invoca \code{actor = await getCurrentActor()}; si no existe redirige con \code{redirect('/login')}; obtiene \code{mode = getBackendMode()} y retorna \code{<AppShell perfil=\{actor\} mode=\{mode\}>}.
+\end{itemize}
+
+\fileheader{src/app/(dashboard)/error.tsx}{Error Boundary específico de los módulos del tablero para contener fallos de navegación o cortes de red sin derribar la barra de navegación ni perder borradores.}
+\textbf{Componente y variables:}
+\begin{itemize}
+  \item \code{DashboardErrorBoundary(\{ error, reset \})}: Estado \code{isOnline} con listeners \code{onOnline}/\code{onOffline}; muestra mensaje diferenciado de modo sin conexión y botones \emph{Reintentar} y \emph{Recargar vista}.
+\end{itemize}
+
+\fileheader{src/app/(dashboard)/page.tsx}{Página principal del Tablero de Control (\code{/}) que consolida KPIs globales, tarjetas desglosadas por sede y accesos rápidos.}
+\textbf{Constantes y variables:}
+\begin{itemize}
+  \item \code{dynamic = 'force-dynamic'}.
+  \item \code{DashboardHomePage()}: Obtiene \code{actor} y carga en paralelo \code{metricas}, \code{tareas}, \code{solicitudes} y \code{correos} vía \code{Promise.all}. Calcula los agregados \code{totalTareas}, \code{totalPendientes}, \code{totalRetrasadas}, \code{totalCompletadas}, \code{solPendientes} y \code{avisosEmitidos}, e integra botones \code{ExportIcsButton} global y por sede.
+\end{itemize}
+
+\fileheader{src/app/(dashboard)/proyectos/page.tsx}{Página SSR del módulo de Sedes, Departamentos y Proyectos (\code{/proyectos}).}
+\textbf{Función y variables:}
+\begin{itemize}
+  \item \code{dynamic = 'force-dynamic'}. \code{ProyectosPage()} recupera \code{actor}, carga en paralelo \code{proyectos} y \code{catalogos} (\code{departamentos}, \code{sedes}) y los transfiere como props iniciales a \code{<ProyectosClient />}.
+\end{itemize}
+
+\fileheader{src/app/(dashboard)/tareas/page.tsx}{Página SSR del listado de tareas filtrado por rol y sede (\code{/tareas}).}
+\textbf{Función y variables:}
+\begin{itemize}
+  \item \code{dynamic = 'force-dynamic'}. \code{TareasPage()} obtiene \code{actor}, carga en paralelo \code{tareas}, \code{proyectos} y \code{catalogos} (\code{departamentos}, \code{usuarios}, \code{sedes}) y renderiza \code{<TareasListClient />}.
+\end{itemize}
+
+\fileheader{src/app/(dashboard)/tareas/[id]/page.tsx}{Página SSR de detalle individual de una tarea (\code{/tareas/[id]}).}
+\textbf{Función y variables:}
+\begin{itemize}
+  \item \code{dynamic = 'force-dynamic'}. \code{TareaDetallePage(\{ params \})} valida \code{actor} y consulta \code{tarea = await getTareaById(actor, params.id)}; si no existe renderiza tarjeta de acceso denegado; si existe carga en paralelo \code{solicitudes}, \code{bitacora} y \code{documentos} y delega la interacción a \code{<TareaDetalleClient />} filtrando \code{solicitudes} por \code{tarea.id}.
+\end{itemize}
+
+\fileheader{src/app/(dashboard)/autorizaciones/page.tsx}{Página SSR de gestión de solicitudes de prórroga y cambio de alcance (\code{/autorizaciones}).}
+\textbf{Función y variables:}
+\begin{itemize}
+  \item \code{dynamic = 'force-dynamic'}. \code{AutorizacionesPage()} obtiene \code{actor} y \code{solicitudes = await listSolicitudes(actor)}, pasándolos a \code{<AutorizacionesClient />}.
+\end{itemize}
+
+\fileheader{src/app/(dashboard)/bitacora/page.tsx}{Página SSR de auditoría de la bitácora inmutable (\code{/bitacora}).}
+\textbf{Función y variables:}
+\begin{itemize}
+  \item \code{dynamic = 'force-dynamic'}. \code{BitacoraPage()} recupera \code{actor} y \code{registros = await listBitacora(actor)}, hidratando \code{<BitacoraClient />}.
+\end{itemize}
+
+\fileheader{src/app/(dashboard)/notificaciones/page.tsx}{Página SSR de la bandeja simulada de notificaciones y recordatorios (\code{/notificaciones}).}
+\textbf{Función y variables:}
+\begin{itemize}
+  \item \code{dynamic = 'force-dynamic'}. \code{NotificacionesPage()} consulta \code{actor} y \code{correos = await listCorreosSimulados(actor)}, hidratando \code{<NotificacionesClient />}.
+\end{itemize}
+
+\fileheader{src/app/(dashboard)/preferencias/page.tsx}{Página SSR de personalización de perfil, tema, idioma y directorio visible (\code{/preferencias}).}
+\textbf{Función y variables:}
+\begin{itemize}
+  \item \code{dynamic = 'force-dynamic'}. \code{PreferenciasPage()} obtiene \code{actor} y \code{catalogos = await getCatalogos(actor)}, pasando \code{usuariosVisibles}, \code{departamentos} y \code{sedes} a \code{<PreferenciasClient />}.
+\end{itemize}
+
+% ============================================================================
+% 4.5 ENDPOINTS DE LA API REST (src/app/api)
+% ============================================================================
+\subsection{Endpoints de la API REST (\code{src/app/api/}, 18 archivos)}
+
+\fileheader{src/app/api/auth/login/route.ts}{Endpoint de autenticación (\code{POST}) con protección CSRF, validación de longitud, rate limit por cuenta sin IP y emisión de cookies SSR o HMAC local.}
+\textbf{Handler y variables:}
+\begin{itemize}
+  \item \code{POST(req)}: Verifica \code{csrf = verifySameOriginMutation(req)}; extrae \code{email} y \code{password} de \code{body}; valida obligatoriedad y límites (\code{254} y \code{256}); evalúa \code{rl = checkLoginRateLimit(email)} retornando \code{HTTP 429} con cabecera \code{Retry-After} si se excede. Crea una respuesta portadora \code{res}, llama a \code{result = await loginWithEmailPassword(email, password, res)}; si falla invoca \code{recordLoginFailure(email)} (\code{HTTP 401}); si acierta llama a \code{clearLoginFailures(email)}, arma \code{finalRes} (\code{HTTP 200}), copia las cookies SSR y, si existe \code{result.localToken}, emite \code{LOCAL\_SESSION\_COOKIE} (\code{httpOnly}, \code{secure} en prod, \code{sameSite: 'lax'}, \code{maxAge: 43200}).
+\end{itemize}
+
+\fileheader{src/app/api/auth/logout/route.ts}{Endpoint de cierre de sesión (\code{POST}) con verificación CSRF y expiración inmediata de cookies locales y de Supabase.}
+\textbf{Handler y variables:}
+\begin{itemize}
+  \item \code{POST(req)}: Verifica \code{csrf}, crea \code{res} con \code{Cache-Control: no-store}, invoca \code{logoutSession(res)} y expira \code{LOCAL\_SESSION\_COOKIE} con \code{maxAge: 0}.
+\end{itemize}
+
+\fileheader{src/app/api/auth/me/route.ts}{Endpoint de introspección de sesión (\code{GET}) que devuelve el perfil activo, el modo de backend y los catálogos visibles.}
+\textbf{Handler y variables:}
+\begin{itemize}
+  \item \code{GET()}: Obtiene \code{actor = await getCurrentActor()} (retorna \code{HTTP 401} si no hay sesión), consulta \code{catalogos = await getCatalogos(actor)} y responde \code{\{ ok: true, mode: getBackendMode(), perfil: actor, ...catalogos \}}.
+\end{itemize}
+
+\fileheader{src/app/api/health/route.ts}{Endpoint ultraligero sin acceso a base de datos para comprobar recuperación real de conectividad desde el modo offline.}
+\textbf{Constantes y handlers:}
+\begin{itemize}
+  \item \code{dynamic = 'force-dynamic'} y \code{NO\_STORE\_HEADERS = \{ 'Cache-Control': 'no-store, max-age=0' \}}.
+  \item \code{GET()}: Retorna \code{\{ ok: true, timestamp \}} con \code{HTTP 200}.
+  \item \code{HEAD()}: Retorna respuesta vacía \code{HTTP 200} con \code{NO\_STORE\_HEADERS} utilizada por \code{probeServerConnection()}.
+\end{itemize}
+
+\fileheader{src/app/api/dashboard/metricas/route.ts}{Endpoint de consulta de métricas consolidadas del tablero por sede (\code{GET}).}
+\textbf{Handler y variables:}
+\begin{itemize}
+  \item \code{GET()}: Valida sesión con \code{auth = await requireActor()}, obtiene \code{sedes = await obtenerMetricasDashboard(auth.actor)} y retorna \code{\{ ok: true, rol: auth.actor.rol, sedes \}}.
+\end{itemize}
+
+\fileheader{src/app/api/proyectos/route.ts}{Endpoint REST para listar proyectos/catálogos y crear departamentos o proyectos en la sede del gerente (\code{GET}, \code{POST}).}
+\textbf{Handlers y variables:}
+\begin{itemize}
+  \item \code{GET()}: Valida \code{auth = await requireActor()}, carga en paralelo \code{proyectos} y \code{catalogos} y retorna JSON unificado.
+  \item \code{POST(req)}: Valida \code{auth = await requireActor(req)}, parsea \code{body} (\code{action}, \code{nombre}, \code{departamento\_id}, \code{descripcion}, \code{fecha\_fin\_proyecto}, \code{sede\_id}), verifica longitudes máximas (\code{200}/\code{2000}). Si \code{body.action === 'departamento'} delega a \code{crearDepartamento}; en caso contrario valida \code{isValidUuid(body.departamento\_id)} y delega a \code{crearProyecto}, serializando con \code{jsonFromApiResult(res)}.
+\end{itemize}
+
+\fileheader{src/app/api/tareas/route.ts}{Endpoint REST para listar tareas del alcance autorizado y crear nuevas tareas asignadas (\code{GET}, \code{POST}).}
+\textbf{Handlers y variables:}
+\begin{itemize}
+  \item \code{GET()}: Valida \code{auth} y devuelve \code{\{ ok: true, tareas \}} mediante \code{listTareas(auth.actor)}.
+  \item \code{POST(req)}: Valida \code{auth = await requireActor(req)}, comprueba formato UUID de \code{proyecto\_id}, \code{departamento\_id} y \code{responsable\_id}, aplica topes de longitud (\code{titulo} $\le 300$, \code{alcance} $\le 5000$) y llama a \code{crearTarea(auth.actor, ...)} retornando \code{jsonFromApiResult(res)}.
+\end{itemize}
+
+\fileheader{src/app/api/tareas/[id]/route.ts}{Endpoint REST de consulta individual y actualización de tarea por avance operativo o edición gerencial (\code{GET}, \code{PATCH}).}
+\textbf{Handlers y variables:}
+\begin{itemize}
+  \item \code{GET(\_req, context)}: Valida \code{auth} y \code{isValidUuid(context.params.id)}; consulta \code{tarea = await getTareaById(auth.actor, context.params.id)} y devuelve \code{403} si es nula o \code{200} con \code{tarea}.
+  \item \code{PATCH(req, context)}: Valida \code{auth = await requireActor(req)}, UUID y longitudes (\code{titulo} $\le 300$, \code{motivo\_cambio} $\le 2000$). Bloquea explícitamente a \code{DN} con \code{HTTP 403 / ERR-001}. Si \code{body.modo === 'avance'} o el rol es \code{OP}, ejecuta \code{actualizarAvanceTarea}; en caso contrario ejecuta \code{actualizarTareaGerencia} con \code{diferir\_invalidacion\_cp004: false}.
+\end{itemize}
+
+\fileheader{src/app/api/tareas/[id]/documentos/route.ts}{Endpoint REST para listar entregables/versiones de una tarea y subir nuevas revisiones binarias (\code{GET}, \code{POST}).}
+\textbf{Handlers y variables:}
+\begin{itemize}
+  \item \code{GET(\_req, context)}: Valida \code{auth} y UUID; obtiene \code{docs = await listDocumentosTarea(auth.actor, context.params.id)} (\code{403} si \code{null}).
+  \item \code{POST(req, context)}: Valida \code{auth = await requireActor(req)}, UUID y límite de tasa \code{rl = checkActorRateLimit(auth.actor.id, 'upload\_doc', 30, 60\_000)} (\code{HTTP 429} si excede). Parsea \code{formData = await req.formData()}, extrae \code{file}, \code{nombreDocumento} ($\le 200$) y \code{descripcionCambio} ($\le 2000$), verifica \code{file instanceof File} y \code{fileCheck = validateSafeDocumentUpload(...)}, convierte a \code{arrayBuffer} y llama a \code{registrarVersionDocumento}.
+\end{itemize}
+
+\fileheader{src/app/api/tareas/[id]/documentos/verificar-hash/route.ts}{Endpoint previo a la carga (\code{POST}) que advierte sin bloquear cuando el archivo tiene un \code{SHA-256} idéntico a una versión anterior del mismo documento.}
+\textbf{Handler y variables:}
+\begin{itemize}
+  \item \code{POST(req, context)}: Valida \code{auth = await requireActor(req)} y UUID de tarea; lee \code{nombre\_documento} y \code{hash\_sha256} de \code{body}, llama a \code{verificarHashDocumento} y serializa con \code{jsonFromApiResult(res)}.
+\end{itemize}
+
+\fileheader{src/app/api/documentos/versiones/[versionId]/descarga/route.ts}{Endpoint seguro de descarga documental (\code{GET}) que redirige a Signed URL temporal en Supabase o entrega el archivo como adjunto en modo local.}
+\textbf{Handler y variables:}
+\begin{itemize}
+  \item \code{GET(\_req, context)}: Valida \code{auth} y UUID \code{versionId}; invoca \code{res = await getArchivoVersion(auth.actor, context.params.versionId)}. Si contiene \code{signedUrl} responde \code{NextResponse.redirect(res.signedUrl)}; si contiene \code{buffer} entrega \code{Uint8Array} con \code{Content-Type}, \code{X-Content-Type-Options: nosniff} y \code{Content-Disposition: attachment}; si es error llama a \code{jsonFromApiResult(res)}.
+\end{itemize}
+
+\fileheader{src/app/api/documentos/versiones/[versionId]/vigente/route.ts}{Endpoint exclusivo de Gerencia de Sede (\code{POST}) para designar una versión como \emph{Oficial / Vigente}.}
+\textbf{Handler y variables:}
+\begin{itemize}
+  \item \code{POST(req, context)}: Valida \code{auth = await requireActor(req)} y UUID \code{versionId}; invoca \code{designarVersionVigente(auth.actor, context.params.versionId)} y devuelve \code{jsonFromApiResult(res)}.
+\end{itemize}
+
+\fileheader{src/app/api/solicitudes/route.ts}{Endpoint REST de listado y creación idempotente de solicitudes de prórroga o cambio de alcance (\code{GET}, \code{POST}).}
+\textbf{Handlers y variables:}
+\begin{itemize}
+  \item \code{GET()}: Valida \code{auth} y retorna \code{\{ ok: true, solicitudes \}} mediante \code{listSolicitudes(auth.actor)}.
+  \item \code{POST(req)}: Valida \code{auth = await requireActor(req)} y aplica rate limit \code{checkActorRateLimit(auth.actor.id, 'create\_sol', 30, 60\_000)}. Verifica UUID en \code{tarea\_id} e \code{idempotency\_key}, valida longitudes (\code{motivo\_solicitud} $\le 3000$, \code{alcance\_propuesto} $\le 5000$) y delega a \code{crearSolicitudAutorizacion}.
+\end{itemize}
+
+\fileheader{src/app/api/solicitudes/[id]/resolver/route.ts}{Endpoint transaccional (\code{POST}) para emitir el dictamen \code{APROBADA} o \code{RECHAZADA} sobre una solicitud de autorización.}
+\textbf{Handler y variables:}
+\begin{itemize}
+  \item \code{POST(req, context)}: Valida \code{auth = await requireActor(req)}, UUID de \code{context.params.id} y \code{body.idempotency\_key}, y longitud de \code{motivo\_resolucion} ($\le 3000$). Invoca \code{resolverSolicitudAutorizacion} fijando \code{simular\_fallo\_bitacora: false} en producción y devuelve \code{jsonFromApiResult(res)}.
+\end{itemize}
+
+\fileheader{src/app/api/bitacora/route.ts}{Endpoint de consulta de la bitácora inmutable (\code{GET}) y bloqueo explícito de alteraciones (\code{PUT}, \code{PATCH}, \code{DELETE}).}
+\textbf{Handlers y variables:}
+\begin{itemize}
+  \item \code{GET(req)}: Valida \code{auth}, extrae opcionalmente \code{tareaId} de \code{searchParams}, valida UUID si está presente y retorna \code{listBitacora(auth.actor, tareaId)}.
+  \item \code{PUT(req)}, \code{PATCH(req)}, \code{DELETE(req)}: Validan \code{auth = await requireActor(req)} y retornan \code{jsonFromApiResult(rechazarMutacionBitacora(...))} (\code{HTTP 403}, \code{ERR-005}, \code{SQLSTATE 42501}).
+\end{itemize}
+
+\fileheader{src/app/api/notificaciones/route.ts}{Endpoint de consulta de la bandeja simulada de avisos y recordatorios (\code{GET}).}
+\textbf{Handler y variables:}
+\begin{itemize}
+  \item \code{GET()}: Valida \code{auth = await requireActor()}, consulta \code{correos = await listCorreosSimulados(auth.actor)} y retorna \code{\{ ok: true, correos \}}.
+\end{itemize}
+
+\fileheader{src/app/api/notificaciones/simular-tiempo/route.ts}{Endpoint (\code{POST}) que dispara la evaluación idempotente de recordatorios programados vencidos.}
+\textbf{Handler y variables:}
+\begin{itemize}
+  \item \code{POST(req)}: Valida \code{auth = await requireActor(req)}, llama a \code{evaluarRecordatoriosSimulados(auth.actor, new Date().toISOString())} y retorna \code{jsonFromApiResult(res)}.
+\end{itemize}
+
+\fileheader{src/app/api/calendario/export/route.ts}{Endpoint de exportación iCalendar (\code{GET}) que genera y descarga un archivo \code{.ics} RFC 5545 filtrado por sede, proyecto o tarea.}
+\textbf{Handler y variables:}
+\begin{itemize}
+  \item \code{GET(req)}: Valida \code{auth}, lee los parámetros \code{sedeParam}, \code{proyectoParam} y \code{tareaParam} de \code{searchParams}, valida UUIDs, filtra \code{all = await listTareas(auth.actor)} con \code{filterTasksByQuery}. Si se pidió \code{tareaParam} y \code{filtered} queda vacío devuelve \code{HTTP 403 / ERR-001}. Genera \code{icsBody = generateIcsCalendar(filtered)}, construye \code{fileName} (\code{<folio>\_seq<N>.ics}, \code{oficina\_conecta\_<sede>.ics} o \code{oficina\_conecta\_calendario.ics}) y retorna \code{text/calendar; charset=utf-8} con \code{Content-Disposition: attachment}, \code{X-Content-Type-Options: nosniff} y \code{Cache-Control: no-store}.
+\end{itemize}
+
+% ============================================================================
+% 4.6 COMPONENTES CLIENTE DE INTERFAZ (src/components)
+% ============================================================================
+\subsection{Componentes Cliente de Interfaz (\code{src/components/}, 22 archivos)}
+
+\fileheader{src/components/layout/AppShell.tsx}{Contenedor maestro de navegación y sesión que integra sidebar desktop, drawer móvil, barra inferior móvil, barra superior con avatar/tema/cierre de sesión y caché offline de vistas visitadas.}
+\textbf{Componentes, props y variables:}
+\begin{itemize}
+  \item \code{AppShell(\{ perfil, mode, children \})}: Envuelve \code{AppShellInner} dentro de \code{<PreferencesProvider>} y \code{<SessionInactivityGuard enabled=\{true\}>}.
+  \item \code{AppShellInner}: Usa \code{pathname}, \code{router}, estados \code{mobileOpen}, \code{loggedOutOffline}, \code{logoutRetryMsg}, y hooks \code{useSessionGuard()} (\code{effectiveOnline}, \code{checkConnectionNow}, \code{checkingConnection}) y \code{usePreferences()} (\code{t}, \code{locale}, \code{resolvedTheme}, \code{toggleDarkTheme}, \code{getUserCustomization}).
+  \item Variables derivadas: \code{customization}, \code{isDark}, \code{navItems} (7 módulos), \code{isMoreRouteActive} y \code{bottomNavItems} (4 accesos rápidos + botón \emph{Más}).
+  \item Efectos y funciones: Dos \code{useEffect} registran el Service Worker (\code{registerOfflineServiceWorker}) y cachean la página actual tras 300 ms (\code{cacheCurrentPageForOffline}) cuando \code{effectiveOnline} es verdadero. \code{handleLogout()} limpia \code{sessionStorage}, purga \code{oc-pages-v1} con \code{clearOfflineUserCache()}, cierra sesión local en Supabase y llama a \code{POST /api/auth/logout}; si no hay red activa pantalla de confirmación offline (\code{loggedOutOffline}). \code{handleGoToLoginAfterOfflineLogout()} sondea red con \code{checkConnectionNow()} antes de navegar a \code{/login}.
+\end{itemize}
+
+\fileheader{src/components/layout/RoleBadge.tsx}{Etiqueta visual de rol (\code{OP}, \code{GS}, \code{DN}) traducida automáticamente al idioma activo.}
+\textbf{Constantes y componente:}
+\begin{itemize}
+  \item \code{ROLE\_CLASSES}: Mapa de clases Tailwind por \code{RolUsuario} (\code{OP} azul cielo, \code{GS} índigo, \code{DN} púrpura).
+  \item \code{RoleBadge(\{ rol \})}: Lee \code{t} de \code{usePreferences()} y renderiza \code{t.roleLabels[rol]}.
+\end{itemize}
+
+\fileheader{src/components/session/SessionInactivityGuard.tsx}{Proveedor de contexto que coordina el estado de red real, bloqueo de navegación offline, prevención de cierre con borradores sucios, modal de advertencia al minuto 13 y expiración real al minuto 15.}
+\textbf{Contexto, hooks y componentes exportados:}
+\begin{itemize}
+  \item \code{SessionGuardContextValue}, \code{SessionGuardContext} y \code{useSessionGuard()}: Exponen \code{isOnline}, \code{justReconnected}, \code{dismissReconnectedBanner}, \code{effectiveOnline}, \code{registerActivity}, \code{reportNetworkFailure}, \code{checkConnectionNow}, \code{checkingConnection}, \code{offlineNotice}, \code{showOfflineNotice}, \code{dismissOfflineNotice}.
+  \item \code{SessionInactivityGuard(\{ enabled, children \})}: Estados \code{isOnline}, \code{justReconnected}, \code{checkingConnection}, \code{offlineNotice}, \code{expiredOfflineError}. Instancia \code{timer = useInactivityTimer(\{ enabled, onExpire: handleExpire \})}.
+  \item Funciones y efectos clave: \code{checkConnectionNow()} invoca \code{probeServerConnection()}; \code{handleDocumentClick} (captura global en \code{document}) intercepta enlaces internos \code{a[href]} hacia otras vistas o \code{/api/*} cuando se está sin conexión y muestra \code{OFFLINE\_NAV\_BLOCKED\_MESSAGE}; \code{handleBeforeUnload} previene cierre accidental si \code{hasDirtyLocalDrafts()} es verdadero; \code{handleExpire()} limpia \code{sessionStorage}, purga \code{oc-pages-v1} y cierra sesión local/remota; \code{handleExpiredGoToLogin()} exige conectividad verificada antes de volver a \code{/login?reason=timeout}.
+  \item \code{NetworkStatusBanner()}: Renderiza banners persistentes de desconexión (con botón \emph{Verificar conexión}), reconexión sin envío automático o avisos informativos \code{offlineNotice}.
+\end{itemize}
+
+\fileheader{src/components/proyectos/ProyectosClient.tsx}{Interfaz responsiva del módulo de Sedes, Departamentos y Proyectos con formularios de creación exclusivos para \code{GS} respaldados por borradores locales.}
+\textbf{Props, estados y funciones:}
+\begin{itemize}
+  \item Props: \code{actor}, \code{initialProyectos}, \code{initialDepartamentos}, \code{sedes}.
+  \item Estados y borradores: \code{proyectos}, \code{departamentos}, \code{deptoDraft} (\code{oc\_draft\_nuevo\_depto}), \code{proyectoDraft} (\code{oc\_draft\_nuevo\_proyecto}), \code{savingDepto}, \code{savingProyecto}, \code{feedback} y bandera derivada \code{canManage = actor.rol === 'GS'}.
+  \item Funciones: \code{reload()} sincroniza con \code{GET /api/proyectos} detectando fallos de red con \code{isNetworkError}; \code{handleCreateDepto(e)} y \code{handleCreateProyecto(e)} validan \code{effectiveOnline}, envían \code{POST /api/proyectos}, purgan el borrador al confirmar y refrescan el listado (tarjetas en móvil y tabla en escritorio).
+\end{itemize}
+
+\fileheader{src/components/tareas/TareasListClient.tsx}{Listado maestro de tareas filtradas por rol y sede con buscador, filtro de sede exclusivo para \code{DN}, filtro de estado y botón de exportación \code{.ics}.}
+\textbf{Props, estados y funciones:}
+\begin{itemize}
+  \item Props: \code{actor}, \code{initialTareas}, \code{proyectos}, \code{departamentos}, \code{usuarios}, \code{sedes}.
+  \item Estados: \code{tareas}, \code{search}, \code{sedeFilter} (\code{'TODAS'}), \code{estadoFilter} (\code{'TODOS'}), \code{showCreateModal}.
+  \item Memorizaciones y funciones: \code{operativosSede} filtra usuarios \code{OP} de \code{actor.sede\_id}; \code{filtered} aplica búsqueda por folio/título/proyecto y filtros; \code{refresh()} recarga desde \code{GET /api/tareas}. El selector \code{sedeFilter} se despliega únicamente cuando \code{actor.rol === 'DN'}.
+\end{itemize}
+
+\fileheader{src/components/tareas/TareaDetalleClient.tsx}{Vista detallada de una tarea que orquesta su ficha, avance operativo, panel documental, solicitudes, bitácora y modales según rol.}
+\textbf{Props, estados y permisos calculados:}
+\begin{itemize}
+  \item Props: \code{actor}, \code{initialTarea}, \code{initialSolicitudes}, \code{initialBitacora}, \code{initialDocumentos}.
+  \item Estados: \code{tarea}, \code{solicitudes}, \code{bitacora}, \code{documentos}, \code{showSolicitudModal}, \code{showEditarGsModal}, \code{resolvingSolicitud}.
+  \item Variable derivada \code{canRequestAuth} (\code{OP} o \code{GS} sobre tareas no completadas ni canceladas) y bandera por solicitud \code{canResolve}.
+  \item Función \code{refreshAll()}: Recarga en paralelo los 4 endpoints (\code{/api/tareas/[id]}, \code{/api/solicitudes}, \code{/api/bitacora?tarea\_id=...}, \code{/api/tareas/[id]/documentos}) cuando \code{effectiveOnline} es verdadero.
+\end{itemize}
+
+\fileheader{src/components/tareas/CrearTareaModal.tsx}{Modal de creación y asignación de nuevas tareas exclusivo para \code{GS}, con borrador persistente y referencia al tope de fecha del proyecto.}
+\textbf{Props, variables y funciones:}
+\begin{itemize}
+  \item Props: \code{proyectos}, \code{departamentos}, \code{operativos}, \code{onClose}, \code{onCreated}.
+  \item Variables y estados: \code{defaultDeadline} (\code{useMemo}: +72h en \code{America/Mexico\_City}), \code{draft} (\code{oc\_draft\_crear\_tarea}), \code{submitting}, \code{errorMsg}, \code{selectedProject}.
+  \item \code{handleSubmit(e)}: Comprueba \code{effectiveOnline}, convierte \code{fecha\_limite\_local} a ISO UTC con \code{mexicoCityLocalToIso}, ejecuta \code{POST /api/tareas}, limpia el borrador y notifica al padre.
+\end{itemize}
+
+\fileheader{src/components/tareas/EditarTareaGerenciaModal.tsx}{Modal de administración gerencial de una tarea existente (\code{PATCH /api/tareas/[id]} con \code{modo: 'gerencia'}) respaldado por borrador idempotente.}
+\textbf{Interfaz, estados y funciones:}
+\begin{itemize}
+  \item Interfaz \code{EditarTareaDraft}: \code{titulo}, \code{fechaLocal}, \code{estado}, \code{motivoCambio}.
+  \item Variables y estados: \code{defaultFechaLocal} (\code{toMexicoCityInputValue}), \code{draft} (\code{oc\_draft\_editar\_tarea\_<id>}), \code{saving}, \code{errorMsg}.
+  \item \code{handleSubmit(e)}: Valida conexión, convierte \code{fechaLocal} a ISO UTC, envía \code{PATCH} y limpia borrador al recibir confirmación HTTP 200.
+\end{itemize}
+
+\fileheader{src/components/tareas/AvanceOperativoForm.tsx}{Formulario embebido para que el Personal Operativo responsable actualice el estado y porcentaje de avance de su tarea sin perder cambios ante desconexión.}
+\textbf{Props, estados y funciones:}
+\begin{itemize}
+  \item Props: \code{tarea}, \code{onUpdated}.
+  \item Variables y estados: \code{draft} (\code{oc\_draft\_avance\_<id>} con \code{estado} y \code{porcentaje}), \code{saving}, \code{successMsg}, \code{errorMsg}.
+  \item \code{handleSave(e)}: Bloquea si \code{!effectiveOnline}, fuerza \code{targetPorcentaje = 100} cuando \code{estado === 'COMPLETADA'}, envía \code{PATCH /api/tareas/[id]} (\code{modo: 'avance'}), limpia el borrador y actualiza la vista. Si la tarea está \code{CANCELADA} renderiza aviso de bloqueo.
+\end{itemize}
+
+\fileheader{src/components/tareas/ExportIcsButton.tsx}{Botón de descarga directa de calendario \code{.ics} (por tarea, proyecto, sede o global) acompañado de popover explicativo de sincronización sin duplicados.}
+\textbf{Props y variables:}
+\begin{itemize}
+  \item Props: \code{tareaId?}, \code{proyectoId?}, \code{sedeId?}, \code{label}, \code{compact}.
+  \item Estado \code{showHint} (\code{useState(false)}); construye \code{params = new URLSearchParams()} y \code{href = /api/calendario/export?...} enlazado a \code{<a download>}.
+\end{itemize}
+
+\fileheader{src/components/autorizaciones/AutorizacionesClient.tsx}{Bandeja filtrable de solicitudes de autorización con verificación visual de permisos de resolución, prevención de auto-aprobación y enlace a bitácora.}
+\textbf{Props, estados y funciones:}
+\begin{itemize}
+  \item Props: \code{actor}, \code{initialSolicitudes}.
+  \item Estados y memo: \code{solicitudes}, \code{filterEstado} (\code{'TODAS'} o \code{EstadoSolicitud}), \code{resolving}, \code{filtered}.
+  \item Función \code{refresh()}: Recarga \code{GET /api/solicitudes} si hay red. En cada tarjeta evalúa \code{isOwnRequest} y \code{canResolve}, desplegando \code{ResolverSolicitudModal} cuando aplica.
+\end{itemize}
+
+\fileheader{src/components/autorizaciones/SolicitudFormModal.tsx}{Modal para crear solicitudes de \code{PRORROGA\_FECHA} o \code{CAMBIO\_ALCANCE} con vista previa del enrutamiento \code{RN-001} y borrador idempotente con \code{UUID} estable ante cortes de red.}
+\textbf{Interfaz, estados y funciones:}
+\begin{itemize}
+  \item Interfaz \code{DraftFields}: \code{tipo}, \code{fechaPropuestaLocal}, \code{alcancePropuesto}, \code{motivo}.
+  \item Variables y estados: \code{defaultDuePlus4Days}, \code{draft} (\code{oc\_draft\_solicitud\_<id>}), \code{submitting}, \code{errorMsg}, \code{failedAfterNetworkCut}, \code{successInfo} (\code{folio}, \code{rol\_resolver}).
+  \item \code{previewRouting} (\code{useMemo}): Evalúa en tiempo real \code{diffNaturalDaysMX} y \code{toMexicoCityDate} contra \code{proyecto\_fecha\_fin} y \code{actorRol} para anticipar si resolverá \code{GS} o \code{DN}.
+  \item \code{handleSubmit(e)}: Verifica conexión y motivo no vacío, arma \code{payload} incluyendo \code{idempotency\_key: draft.idempotencyKey}, envía \code{POST /api/solicitudes}, limpia borrador tras confirmación y ante corte de red activa \code{failedAfterNetworkCut} cambiando el botón a \emph{Reintentar envío}.
+\end{itemize}
+
+\fileheader{src/components/autorizaciones/ResolverSolicitudModal.tsx}{Modal de dictamen (\code{APROBADA}/\code{RECHAZADA}) con borrador idempotente, visualización de conflictos \code{ERR-004} y preservación de motivos de invalidación.}
+\textbf{Props, estados y funciones:}
+\begin{itemize}
+  \item Props: \code{solicitud}, \code{onClose}, \code{onResolved}.
+  \item Variables y estados: \code{draft} (\code{oc\_draft\_resolver\_<id>} con \code{dictamen} y \code{motivo}), \code{submitting}, \code{errorPayload} (\code{message}, \code{motivo\_original?}, \code{motivo\_invalidacion?}), \code{successMsg}.
+  \item \code{handleResolve(e)}: Comprueba \code{effectiveOnline} y motivo no vacío; realiza \code{POST /api/solicitudes/[id]/resolver} con \code{idempotency\_key: draft.idempotencyKey}; si recibe error (\code{409}/\code{403}/\code{500}) muestra \code{errorPayload} y refresca la lista padre si hay red; al confirmar purga el borrador y muestra \code{valor\_anterior} $\rightarrow$ \code{valor\_nuevo}.
+\end{itemize}
+
+\fileheader{src/components/autorizaciones/SolicitudEstadoBadge.tsx}{Componente de insignia visual para el estado de una solicitud de autorización.}
+\textbf{Constantes y componente:}
+\begin{itemize}
+  \item \code{BADGE\_MAP}: Diccionario por \code{EstadoSolicitud} (\code{PENDIENTE\_REVISION} ámbar, \code{APROBADA} esmeralda, \code{RECHAZADA} rojo rosado, \code{INVALIDADA\_POR\_DESACTUALIZACION} pizarra) con \code{label} y \code{classes}.
+  \item \code{SolicitudEstadoBadge(\{ estado \})}: Busca \code{cfg = BADGE\_MAP[estado]} y renderiza el \code{<span>} tipográfico.
+\end{itemize}
+
+\fileheader{src/components/documentos/DocumentosTareaPanel.tsx}{Panel de gestión documental por tarea que lista entregables, historial de versiones \code{v1, v2...}, insignias de hash duplicado y acción exclusiva de \code{GS} para marcar vigencia.}
+\textbf{Props, estados y funciones:}
+\begin{itemize}
+  \item Props: \code{tareaId}, \code{actorRol}, \code{documentos}, \code{onChanged}.
+  \item Estados y permisos derivados: \code{uploadDocName} (\code{string | null}, controla apertura y prellenado de \code{SubirVersionModal}), \code{actionError}, \code{busyVersionId}; \code{canUpload = actorRol === 'OP' || actorRol === 'GS'} y \code{canDesignateOfficial = actorRol === 'GS'}.
+  \item \code{handleSetVigente(versionId)}: Valida \code{effectiveOnline}, dispara \code{POST /api/documentos/versiones/[versionId]/vigente} y recarga con \code{onChanged()} o informa error/desconexión.
+\end{itemize}
+
+\fileheader{src/components/documentos/SubirVersionModal.tsx}{Modal de carga \code{multipart/form-data} de revisiones documentales con cálculo previo de \code{SHA-256} en navegador y alerta no bloqueante ante duplicados.}
+\textbf{Props, estados y funciones:}
+\begin{itemize}
+  \item Props: \code{tareaId}, \code{existingDocumentNames}, \code{initialDocumentName}, \code{onClose}, \code{onUploaded}.
+  \item Estados: \code{nombreDocumento}, \code{descripcionCambio}, \code{file}, \code{duplicateWarning}, \code{submitting}, \code{errorMsg}.
+  \item Funciones: \code{checkHash(selectedFile, docName)} calcula \code{hash = await computeFileSha256(selectedFile)} y consulta \code{POST /api/tareas/[id]/documentos/verificar-hash}; \code{handleFileChange(e)} dispara \code{checkHash}; \code{handleUpload(e)} valida conectividad, archivo y campos obligatorios, construye \code{FormData} y realiza \code{POST /api/tareas/[id]/documentos}.
+\end{itemize}
+
+\fileheader{src/components/bitacora/BitacoraClient.tsx}{Vista responsiva de solo lectura de la bitácora inmutable de autorizaciones (tarjetas en móvil y tabla en escritorio).}
+\textbf{Props y renderizado:}
+\begin{itemize}
+  \item \code{BitacoraClient(\{ registros \})}: Recibe \code{registros: BitacoraEnriquecida[]}. No expone acciones de edición ni borrado (\code{PER-008}); formatea marcas de tiempo con \code{formatMexicoCityDateTime(r.resuelto\_en, true)} y destaca \code{valor\_anterior} frente a \code{valor\_nuevo}.
+\end{itemize}
+
+\fileheader{src/components/notificaciones/NotificacionesClient.tsx}{Centro de notificaciones con filtros por motivo y estado, actualización manual y evaluación de recordatorios pendientes.}
+\textbf{Props, estados y funciones:}
+\begin{itemize}
+  \item Props: \code{initialCorreos: CorreoSimulado[]}.
+  \item Estados y memo: \code{correos}, \code{motivoFilter}, \code{estadoFilter}, \code{refreshing}, \code{errorMsg}; \code{filtered} aplica ambos filtros y delega el listado a \code{<BandejaSimuladaTable />}.
+  \item \code{refresh()}: Comprueba \code{effectiveOnline}, ejecuta \code{POST /api/notificaciones/simular-tiempo} y luego \code{GET /api/notificaciones}, actualizando \code{correos} o reportando fallo de red.
+\end{itemize}
+
+\fileheader{src/components/notificaciones/BandejaSimuladaTable.tsx}{Lista de tarjetas de avisos simulados con etiquetas de motivo, estado, aviso combinado \code{48H}/\code{24H} y bandera de urgencia menor a 24 horas.}
+\textbf{Constantes y componente:}
+\begin{itemize}
+  \item \code{MOTIVO\_LABEL}, \code{ESTADO\_LABEL} y \code{ESTADO\_STYLE}: Mapas de presentación por \code{MotivoAviso} y \code{EstadoAviso}.
+  \item \code{BandejaSimuladaTable(\{ correos \})}: Elimina el prefijo \code{[SIMULADO]} al mostrar el asunto, presenta fechas previstas/emitidas en \code{America/Mexico\_City} y referencia destinatario, sede, folio de tarea y folio de solicitud.
+\end{itemize}
+
+\fileheader{src/components/preferences/PreferencesProvider.tsx}{Proveedor de contexto global de internacionalización (3 idiomas), temas visuales (4 modos), densidad de interfaz y personalización local de perfil persistida en \code{localStorage}.}
+\textbf{Tipos, constantes y helpers exportados:}
+\begin{itemize}
+  \item Tipos: \code{Locale} (\code{'es-MX' | 'en-US' | 'pt-BR'}), \code{ThemeMode} (\code{'light' | 'dark' | 'midnight' | 'system'}), \code{ResolvedTheme}, \code{UiDensity} (\code{'compact' | 'normal' | 'comfortable'}), \code{AvatarPreset}, \code{UserProfileCustomization}, \code{StoredPreferences}, \code{RoleMetadata}, \code{TranslationBundle}.
+  \item Constantes: \code{STORAGE\_KEY = 'oc\_preferences\_v1'}, \code{DEFAULT\_PREFERENCES}, \code{TRANSLATIONS} (diccionarios completos para \code{es-MX}, \code{en-US} y \code{pt-BR}) y \code{PreferencesContext}.
+  \item Funciones puras: \code{getDefaultProfileCustomization(rol, departamentoNombre?)} (con mapas \code{puestoByRol}, \code{bioByRol}, \code{presetByRol}, \code{extByRol}) y \code{getRegionLabel(sedeId, locale)}.
+\end{itemize}
+\textbf{Hook y proveedor:}
+\begin{itemize}
+  \item \code{usePreferences()} y \code{PreferencesProvider(\{ children \})}: Estados \code{prefs}, \code{systemPrefersDark}, \code{hydrated}. Dos \code{useEffect} cargan \code{localStorage} + listener \code{prefers-color-scheme: dark} y sincronizan \code{document.documentElement.dataset.theme}, \code{dataset.density} y \code{lang}. Callbacks: \code{persistPrefs}, \code{setLocale}, \code{setTheme}, \code{setDensity}, \code{toggleDarkTheme}, \code{getUserCustomization}, \code{updateUserCustomization} y \code{resetPreferences}.
+\end{itemize}
+
+\fileheader{src/components/preferences/PreferenciasClient.tsx}{Pantalla de preferencias dividida en tres pestañas (\emph{Usuario y Directorio}, \emph{Temas y Apariencia} e \emph{Idioma de la Interfaz}) con carga de foto de perfil validada.}
+\textbf{Tipos, constantes, estados y funciones:}
+\begin{itemize}
+  \item Tipo \code{PrefsTab} (\code{'usuario' | 'temas' | 'idioma'}); constantes \code{AVATAR\_PRESETS} (6 presets) y \code{RBAC\_PERMISSIONS\_BY\_ROLE} (descripción de permisos por rol).
+  \item Props: \code{actor}, \code{usuariosVisibles}, \code{departamentos}, \code{sedes}.
+  \item Estados y derivados: \code{activeTab}, \code{savedNotice}, \code{actorDepto}, \code{actorCustom}, \code{puestoDraft}, \code{extDraft}, \code{bioDraft} y \code{directorySubtitle} (\code{useMemo}).
+  \item Funciones: \code{showSaved(msg?)}, \code{handlePhotoUpload(e)} (valida tipo \code{image/png}, \code{image/jpeg}, \code{image/webp} y tamaño $\le 1.5\,\mathrm{MB}$ antes de leer vía \code{FileReader}) y \code{handleSaveProfileDetails(e)}.
+\end{itemize}
+
+\fileheader{src/components/preferences/UserAvatar.tsx}{Componente de avatar reutilizable que renderiza fotografía validada contra XSS o círculo de iniciales con paleta de color.}
+\textbf{Constantes, helper y componente:}
+\begin{itemize}
+  \item \code{PRESET\_CLASSES}: Mapeo de los 6 valores de \code{AvatarPreset} a clases Tailwind.
+  \item \code{getInitials(name)}: Extrae hasta dos iniciales en mayúscula a partir de \code{parts} (respaldo \code{'OC'}).
+  \item \code{UserAvatar(\{ nombre, avatarDataUrl, preset = 'indigo', size = 'md' \})}: Calcula \code{sizeClass} (\code{sm}/\code{md}/\code{lg}) y comprueba \code{isSafeAvatarDataUrl(avatarDataUrl)} antes de renderizar \code{<img>}; de lo contrario renderiza el círculo de iniciales.
+\end{itemize}
+
+% ============================================================================
+% 4.7 SUITES DE PRUEBAS UNITARIAS (tests/unit)
+% ============================================================================
+\subsection{Suites de Pruebas Unitarias (\code{tests/unit/}, 5 archivos / 15 pruebas)}
+
+\fileheader{tests/unit/dates-mexico-city.test.ts}{Suite Vitest que verifica la aritmética de días naturales en la zona horaria \code{America/Mexico\_City} sin desfases por conversión UTC después de las 18:00 hora centro (\code{RES-003}, \code{RN-001}).}
+\textbf{Bloques, funciones y variables:}
+\begin{itemize}
+  \item Bloque \code{describe('Fechas en zona America/Mexico\_City (RES-003 / RN-001)')} con 1 caso \code{it}: construye \code{refIso} (\code{2026-11-10T19:00} MX) y \code{propIso} (\code{2026-11-15T19:00} MX) con \code{mexicoCityLocalToIso}, validando \code{toMexicoCityDate} y \code{diffNaturalDaysMX(refIso, propIso) === 5}.
+\end{itemize}
+
+\fileheader{tests/unit/ics-generator.test.ts}{Suite Vitest que valida el generador iCalendar RFC 5545 (\code{UID} persistente, \code{SEQUENCE} incremental y plegado UTF-8 a 75 octetos).}
+\textbf{Helpers, variables y pruebas:}
+\begin{itemize}
+  \item Helper \code{makeTask(overrides)}: Construye un objeto \code{TareaEnriquecida} reproducible basado en \code{TAR-PUE-014}.
+  \item Bloque \code{describe('Generador RFC 5545 (.ics)')} con 2 pruebas: (1) genera \code{v0} y \code{v1}, desdobla líneas en \code{unfoldedV0}/\code{unfoldedV1} y verifica mismo \code{UID}, \code{SEQUENCE:0} $\rightarrow$ \code{SEQUENCE:1}, \code{SUMMARY} y saltos CRLF; (2) prueba \code{foldIcsLine(longLine)} comprobando con \code{TextEncoder} que cada línea física (\code{physicalLines}) mide $\le 75$ octetos y las continuaciones inician con espacio.
+\end{itemize}
+
+\fileheader{tests/unit/security-hardening.test.ts}{Suite Vitest que ejercita los controles de seguridad web (\code{SEC-006} a \code{SEC-011}): carga segura de documentos, protección CSRF, rate limit por cuenta y validación de UUID/avatares.}
+\textbf{Bloques, variables y pruebas:}
+\begin{itemize}
+  \item Bloque \code{describe('Controles de seguridad web (SEC-006 a SEC-011)')} con 4 pruebas: (1) \code{validateSafeDocumentUpload} permite \code{.pdf}/\code{.txt} y bloquea \code{.svg}, \code{.html}, \code{.exe} y archivos vacíos; (2) \code{verifySameOriginMutation} evaluado sobre \code{crossSiteReq} (bloqueada), \code{sameOriginReq} (permitida) y \code{cliReq} (permitida); (3) \code{checkLoginRateLimit}/\code{recordLoginFailure}/\code{clearLoginFailures} sobre \code{email} verificando bloqueo tras 6 fallos (\code{blocked.retryAfterSec > 0}) y restablecimiento tras éxito; (4) \code{isValidUuid} e \code{isSafeAvatarDataUrl} rechazando path traversal, SVG base64 y \code{javascript:}.
+\end{itemize}
+
+\fileheader{tests/unit/offline-resilience.test.ts}{Suite Vitest que verifica la detección de errores de red, distinción de borradores sucios y salvaguardas estructurales del Service Worker.}
+\textbf{Bloques, variables y pruebas:}
+\begin{itemize}
+  \item Hook \code{afterEach(() => vi.unstubAllGlobals())}.
+  \item Bloque \code{describe('Resiliencia offline y detección de borradores locales')} con 3 pruebas: (1) \code{isNetworkError} con stubs de \code{navigator.onLine} (\code{true}/\code{false}) distinguiendo \code{TypeError}/errores de red de errores HTTP 422; (2) \code{hasDirtyLocalDrafts} sobre \code{mockSessionStorage} respaldado por \code{store = new Map()} probando borradores limpios (\code{dirty: false}), JSON corrupto y borradores modificados (\code{dirty: true}); (3) lectura directa de \code{swPath} (\code{public/sw.js}) comprobando presencia de \code{CLEAR\_USER\_CACHE}, \code{oc-pages-v1}, exclusión de \code{'/api/'} y cabecera \code{RSC === '1'}.
+\end{itemize}
+
+\fileheader{tests/unit/engine-cps.test.ts}{Suite Vitest integral sobre \code{LocalTransactionalEngine} que verifica \code{CP-001} a \code{CP-007} y el aislamiento estricto por sede.}
+\textbf{Helpers, variables y pruebas:}
+\begin{itemize}
+  \item Arreglo \code{tempDirs}, helper \code{createIsolatedEngine()} (crea directorio temporal aislado con \code{dbPath} y \code{storageDir}) y limpieza en \code{afterEach}.
+  \item Bloque \code{describe('Motor Transaccional Oficina Conecta --- CPs Críticos')} con 5 pruebas: (1) \code{CP-001} (\code{PUT}/\code{PATCH}/\code{DELETE} en bitácora $\rightarrow$ \code{403}/\code{ERR-005}/\code{42501}); (2) \code{CP-002} (concurrencia \code{Promise.all} con \code{r1}/\code{r2} $\rightarrow$ 1 ganadora y 1 \code{loser} con \code{409/ERR-004}, más \code{failRes} con \code{simular\_fallo\_bitacora: true} y \code{ROLLBACK} total); (3) \code{CP-003}/\code{CP-004} (replay idempotente con \code{uuidK1} e invalidación al resolver \code{resolveStale} conservando ambos motivos); (4) \code{CP-005} \& \code{CP-007} (helper \code{createAtHours} probando \code{t48}, \code{t36}, \code{t24}, \code{t12}, hash duplicado en mismo documento vs. otra tarea y vigencia exclusiva \code{GS}); (5) aislamiento estricto multisede comprobando que \code{dn} consulta Puebla mientras \code{gsCdmx} y \code{opCdmx} no ven tareas ni documentos de Puebla (\code{null}) y reciben \code{HTTP 403 / ERR-001} en \code{gsEdit}, \code{opAdv}, \code{gsSol}, \code{gsUpload} y \code{opUpload}.
+\end{itemize}
+
+% ============================================================================
+% 4.8 DOCUMENTACION, ESPECIFICACION Y EVIDENCIAS DEL REPOSITORIO
+% ============================================================================
+\subsection{Documentación, Especificación y Evidencias del Repositorio (11 archivos)}
+
+\fileheader{502\_A\_1.pdf}{Documento contractual SRS IEEE 830 (Línea Base v1.0, acuerdo \code{FUE-011}) del Grupo 502-A, Equipo I. Define requisitos funcionales (\code{RF-001}..\code{RF-006}), permisos (\code{PER-001}..\code{PER-008}), reglas de negocio (\code{RN-001}..\code{RN-006}), restricciones (\code{RES-001}..\code{RES-003}) y casos de prueba.}
+
+\fileheader{README.md}{Portada técnica del repositorio en GitHub organizada en 4 apartados: Descripción General (con tabla de los 12 módulos), Arquitectura y Flujo Principal (diagrama Mermaid y endpoints), Instalación y Uso (migraciones, comandos, cuentas piloto y Vercel) y Estructura de Carpetas.}
+
+\fileheader{GLOSSARY.md}{Glosario canónico de vocabulario del dominio (Sede, Departamento, \code{OP}, \code{GS}, \code{DN}, Proyecto, Tarea, Solicitud de Autorización, Dictamen, Invalidación por Desactualización, Bitácora, Idempotencia, Documento de Tarea, Versión Vigente, Hash SHA-256, Borrador Local y Correo Simulado), alineado con el aislamiento horizontal estricto por sede.}
+
+\fileheader{docs/PLAN\_IMPLEMENTACION.md}{Plan técnico de arquitectura y contratos DDL/RPC que documenta las 13 resoluciones de ambigüedades (\code{AMB-01} a \code{AMB-13}), las decisiones \code{DEC-001} a \code{DEC-006} y el mapeo de requisitos.}
+
+\fileheader{docs/EVIDENCIA\_CASOS\_PRUEBA.md}{Matriz consolidada de ejecución de pruebas automatizadas (\code{typecheck}, \code{test}, \code{verify:cp}, \code{build}) y evidencia trazable para el recorrido E2E y \code{CP-001} a \code{CP-007}.}
+
+\fileheader{docs/REPORTE\_METRICAS\_CALIDAD\_CLIENTE.txt}{Reporte ejecutivo en lenguaje no técnico dirigido a Dirección Nacional de Operaciones explicando la aplicación y metas de las cinco métricas de calidad del proyecto (\emph{QA Metrics}, \emph{Defect Metrics}, \emph{Security Responses}, \emph{Pull Request} y \emph{Agile Metrics}).}
+
+\fileheader{docs/adr/0001-concurrencia-atomicidad-bitacora.md}{Architecture Decision Record (ADR-0001) que justifica el uso de procedimientos PL/pgSQL con bloqueo pesimista \code{SELECT ... FOR UPDATE} en orden fijo (\code{tareas} $\rightarrow$ \code{solicitudes} $\rightarrow$ \code{proyectos}), doble validación de vigencia, idempotencia de dictamen y doble defensa \emph{append-only} (\code{REVOKE} + trigger \code{42501}).}
+
+\fileheader{docs/adr/0002-control-documental-vigencia-gerencia.md}{Architecture Decision Record (ADR-0002) que documenta el modelo documental en 2 niveles (\code{documentos\_tarea} y \code{documento\_versiones}), el índice parcial único \code{uq\_documento\_unica\_version\_vigente}, el cálculo de hash \code{SHA-256} no bloqueante y la exclusividad de \code{GS} para designar versiones oficiales.}
+
+\fileheader{docs/evidencias/cp006/INSTRUCCIONES\_CP006.md, tarea\_v0.ics y tarea\_v1.ics}{Paquete de evidencias del caso \code{CP-006}: guía paso a paso para importación en Google Calendar y Mozilla Thunderbird (programada en Fase 2 conforme a \code{FUE-011}) y los dos archivos iCalendar generados por \code{scripts/verify-all-cp.ts} que comparten el mismo \code{UID} e incrementan \code{SEQUENCE:0} a \code{SEQUENCE:1}.}
+
+\fileheader{docs/DOCUMENTACION\_PROYECTO.tex y docs/DOCUMENTACION\_PROYECTO.pdf}{Código fuente LaTeX y documento PDF compilado correspondientes a este manual técnico integral y referencia exhaustiva archivo por archivo de todo el repositorio Oficina Conecta.}
+
+\end{document}

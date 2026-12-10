@@ -13,23 +13,19 @@ export function DocumentosTareaPanel({
   actorRol,
   documentos,
   onChanged,
-  canUpload: canUploadProp,
-  canDesignateOfficial: canDesignateProp,
 }: {
   tareaId: string;
   actorRol: RolUsuario;
   documentos: DocumentoConVersiones[];
   onChanged: () => void;
-  canUpload?: boolean;
-  canDesignateOfficial?: boolean;
 }) {
   const { effectiveOnline, reportNetworkFailure } = useSessionGuard();
   const [uploadDocName, setUploadDocName] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyVersionId, setBusyVersionId] = useState<string | null>(null);
 
-  const canUpload = canUploadProp ?? (actorRol === 'OP' || actorRol === 'GS');
-  const canDesignateOfficial = canDesignateProp ?? actorRol === 'GS';
+  const canUpload = actorRol === 'OP' || actorRol === 'GS';
+  const canDesignateOfficial = actorRol === 'GS';
 
   const handleSetVigente = async (versionId: string) => {
     setActionError(null);

@@ -152,9 +152,8 @@ export async function getCatalogos(actor: PerfilUsuario): Promise<{
   if (getBackendMode() === 'supabase') {
     const supabase = await createSupabaseServerClient();
     if (!supabase) return { sedes: [], departamentos: [], usuarios: [] };
-    const sedesClient = createSupabaseAdminClient() ?? supabase;
     const [sedesRes, deptosRes, usersRes] = await Promise.all([
-      sedesClient.from('sedes').select('*').order('id'),
+      supabase.from('sedes').select('*').order('id'),
       supabase.from('departamentos').select('*').order('nombre'),
       supabase.from('perfiles_usuario').select('*').eq('activo', true).order('nombre_completo'),
     ]);
@@ -263,7 +262,7 @@ export async function crearProyecto(
 
 export async function listTareas(actor: PerfilUsuario): Promise<TareaEnriquecida[]> {
   if (getBackendMode() === 'supabase') {
-    const supabase = createSupabaseAdminClient() ?? (await createSupabaseServerClient());
+    const supabase = await createSupabaseServerClient();
     if (!supabase) return [];
     const { data, error } = await supabase
       .from('tareas')
@@ -491,8 +490,7 @@ export async function resolverSolicitudAutorizacion(
 
 export async function listBitacora(actor: PerfilUsuario, tareaId?: string): Promise<BitacoraEnriquecida[]> {
   if (getBackendMode() === 'supabase') {
-    const supabase =
-      (tareaId ? createSupabaseAdminClient() : null) ?? (await createSupabaseServerClient());
+    const supabase = await createSupabaseServerClient();
     if (!supabase) return [];
     let query = supabase
       .from('bitacora_autorizaciones')
@@ -534,7 +532,7 @@ export function rechazarMutacionBitacora(operacion: 'PUT' | 'PATCH' | 'DELETE'):
 
 export async function listDocumentosTarea(actor: PerfilUsuario, tareaId: string): Promise<DocumentoConVersiones[] | null> {
   if (getBackendMode() === 'supabase') {
-    const supabase = createSupabaseAdminClient() ?? (await createSupabaseServerClient());
+    const supabase = await createSupabaseServerClient();
     if (!supabase) return null;
     const tarea = await getTareaById(actor, tareaId);
     if (!tarea) return null;
